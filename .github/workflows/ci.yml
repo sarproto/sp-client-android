@@ -122,7 +122,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Publish build pre-release (main)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.package.outputs.asset != ''
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -131,8 +131,17 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ASSET: ${{ steps.package.outputs.asset }}
         run: |
-          gh release create "$TAG" "$ASSET" \
-            --target "$SHA" \
-            --title "Android build ${{ github.run_number }}" \
-            --prerelease \
-            --notes "Автоматическая сборка из ветки main. Коммит: $SHA. Запуск: $RUN_URL"
+          notes="Автоматическая сборка из ветки main. Коммит: $SHA. Запуск: $RUN_URL"
+          if [ -n "$ASSET" ]; then
+            gh release create "$TAG" "$ASSET" \
+              --target "$SHA" \
+              --title "Android build ${{ github.run_number }}" \
+              --prerelease \
+              --notes "$notes"
+          else
+            gh release create "$TAG" \
+              --target "$SHA" \
+              --title "Android build ${{ github.run_number }}" \
+              --prerelease \
+              --notes "$notes Порт ещё не начат: исходного кода для Android пока нет, бинарные ассеты появятся после добавления проекта."
+          fi
