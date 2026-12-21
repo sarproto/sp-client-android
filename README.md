@@ -1,39 +1,40 @@
 # TrustTunnel UI — Android (`ttui-client-android`)
 
-> **Статус: порт ещё не начат.** В репозитории пока только описание и лицензия — исходного кода
-> Android-клиента ещё нет.
+> **Status: port not started yet.** The repository currently contains only this description and the
+> license — there is no Android client source code yet.
 
-Клиент VPN-протокола **TrustTunnel** для Android. Платформенно-независимое ядро (модели, `tt://`/TOML,
-маршрутизация, подписки, `ConnectionController`, ViewModels) уже готово и лежит в
-[ttui-client-shared](https://github.com/trusttunnel-ui/ttui-client-shared); рабочая Windows-версия —
-в [ttui-client-windows](https://github.com/trusttunnel-ui/ttui-client-windows).
+A client for the **TrustTunnel** VPN protocol for Android. The platform-independent core (models,
+`tt://`/TOML, routing, subscriptions, `ConnectionController`, ViewModels) is already available in
+[ttui-client-shared](https://github.com/trusttunnel-ui/ttui-client-shared); the working Windows version
+lives in [ttui-client-windows](https://github.com/trusttunnel-ui/ttui-client-windows).
 
-## Что должно появиться в этом репозитории
+## What will appear in this repository
 
-Чек-лист порта и контракты — в
+The porting checklist and contracts are in
 [PORTING.md](https://github.com/trusttunnel-ui/ttui-client-shared/blob/main/docs/PORTING.md).
 
-- UI-голова на Android (.NET MAUI или Jetpack Compose) по тем же `MainViewModel` и разделам:
+- An Android UI head (.NET MAUI or Jetpack Compose) built around the same `MainViewModel` and sections:
   `dashboard`, `servers`, `routing`, `logs`, `settings`.
-- Проект `TrustTunnel.Platform.Android` с адаптерами контрактов `TrustTunnel.Core.Platform`:
+- The `TrustTunnel.Platform.Android` project with adapters for the `TrustTunnel.Core.Platform` contracts:
   - `IAppPaths` — `Context.FilesDir`;
   - `ISecretProtector` — Android Keystore / EncryptedSharedPreferences;
   - `ISystemProxy`, `IProcessResolver` — `UnsupportedSystemProxy` / `NullProcessResolver`;
-  - `IPrivilegeService` — повышение прав не поддерживается;
-  - `IStartupService` — не поддерживается (или WorkManager);
-  - `IUrlProtocolService` — `<intent-filter>` для схемы `tt://` в `AndroidManifest.xml`;
-  - `ITrafficMeter` — `TrafficStats`/учёт в `VpnService`;
-  - `INetworkProbe`, `IUiDispatcher`, `IEngineManager` (заглушка «встроен в приложение»).
-- Собственный `IVpnBackend`/`IVpnSession` поверх `VpnService` (foreground service) и встроенной
-  библиотеки TrustTunnel — `DesktopVpnBackend` на мобильных не используется.
-- Общий код подключается git-сабмодулем `shared/`
+  - `IPrivilegeService` — elevation not supported;
+  - `IStartupService` — not supported (or WorkManager);
+  - `IUrlProtocolService` — `<intent-filter>` for the `tt://` scheme in `AndroidManifest.xml`;
+  - `ITrafficMeter` — `TrafficStats`/accounting in `VpnService`;
+  - `INetworkProbe`, `IUiDispatcher`, `IEngineManager` ("embedded in the app" stub).
+- A dedicated `IVpnBackend`/`IVpnSession` on top of `VpnService` (foreground service) and the embedded
+  TrustTunnel library — `DesktopVpnBackend` is not used on mobile.
+- The shared code is connected as the `shared/` git submodule
   (`git submodule add https://github.com/trusttunnel-ui/ttui-client-shared.git shared`).
 
-## Сборка
+## Build
 
-Пока не применимо: исходного кода в репозитории нет.
+Not applicable yet: there is no source code in this repository. CI auto-detects a .NET solution
+(`*.sln`/`*.slnx`) or a Gradle wrapper (`gradlew`) as soon as one is added.
 
-## Лицензия
+## License
 
-MIT, см. [LICENSE](LICENSE). Официальный движок [TrustTunnel Client](https://github.com/TrustTunnel/TrustTunnelClient) —
-Apache-2.0.
+MIT, see [LICENSE](LICENSE). The official [TrustTunnel Client](https://github.com/TrustTunnel/TrustTunnelClient)
+engine is Apache-2.0.

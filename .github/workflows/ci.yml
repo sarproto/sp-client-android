@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -45,7 +46,7 @@ jobs:
 
       - name: Report missing sources
         if: steps.detect.outputs.kind == 'none'
-        run: echo "::notice title=Android-порт ещё не начат::В репозитории нет файла решения/проекта (*.sln, *.slnx или gradlew). Сборка и релиз включатся автоматически, когда появится код."
+        run: echo "::notice title=Android port not started::No solution or project file found (*.sln, *.slnx or gradlew). Build and release will start automatically once the code is added."
 
       - name: Setup .NET
         if: steps.detect.outputs.kind == 'dotnet'
@@ -131,7 +132,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ASSET: ${{ steps.package.outputs.asset }}
         run: |
-          notes="Автоматическая сборка из ветки main. Коммит: $SHA. Запуск: $RUN_URL"
+          notes="Automated build from the main branch. Commit: $SHA. Run: $RUN_URL"
           if [ -n "$ASSET" ]; then
             gh release create "$TAG" "$ASSET" \
               --target "$SHA" \
@@ -143,5 +144,26 @@ jobs:
               --target "$SHA" \
               --title "Android build ${{ github.run_number }}" \
               --prerelease \
-              --notes "$notes Порт ещё не начат: исходного кода для Android пока нет, бинарные ассеты появятся после добавления проекта."
+              --notes "$notes The Android port has not started yet: there are no platform sources in this repository, so binary assets will appear once the project is added."
+          fi
+
+      - name: Publish stable release (version tag)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ASSET: ${{ steps.package.outputs.asset }}
+        run: |
+          notes="TrustTunnel UI for Android $TAG. Automated build from tag $TAG. Commit: $SHA. Run: $RUN_URL"
+          if [ -n "$ASSET" ]; then
+            gh release create "$TAG" "$ASSET" \
+              --title "TrustTunnel UI for Android $TAG" \
+              --notes "$notes"
+          else
+            gh release create "$TAG" \
+              --title "TrustTunnel UI for Android $TAG" \
+              --notes "$notes The Android port has not started yet: there are no platform sources in this repository, so this release contains only the source archive."
           fi
