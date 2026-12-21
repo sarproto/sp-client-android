@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+TestResults/
+artifacts/
+*.tmp
+*.log
+.idea/
+.gradle/
+build/
+*.apk
+*.aab
+local.properties
