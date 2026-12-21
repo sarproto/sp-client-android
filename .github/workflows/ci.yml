@@ -19,9 +19,11 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  build:
-    name: Build Android client
+  build-release:
+    name: Build and release Android client
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout (with shared submodule, if any)
         uses: actions/checkout@v4
@@ -43,7 +45,7 @@ jobs:
 
       - name: Report missing sources
         if: steps.detect.outputs.kind == 'none'
-        run: echo "::notice title=Android-порт ещё не начат::В репозитории нет файла решения/проекта (*.sln, *.slnx или gradlew). Сборка включится автоматически, когда появится код."
+        run: echo "::notice title=Android-порт ещё не начат::В репозитории нет файла решения/проекта (*.sln, *.slnx или gradlew). Сборка и релиз включатся автоматически, когда появится код."
 
       - name: Setup .NET
         if: steps.detect.outputs.kind == 'dotnet'
@@ -74,13 +76,42 @@ jobs:
         if: steps.detect.outputs.kind == 'gradle'
         run: ./gradlew --no-daemon assembleDebug
 
-      - name: Upload APK
-        if: steps.detect.outputs.kind == 'gradle'
+      - name: Package build
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          asset=""
+          case "${{ steps.detect.outputs.kind }}" in
+            dotnet)
+              for proj in $(find . -name '*.csproj' -not -path './shared/*' -not -path '*/tests/*'); do
+                if grep -qE '<OutputType>(Exe|WinExe)</OutputType>' "$proj"; then
+                  dotnet publish "$proj" -c Release --no-restore -o artifacts/publish
+                fi
+              done
+              if [ -d artifacts/publish ] && [ -n "$(ls -A artifacts/publish 2>/dev/null)" ]; then
+                (cd artifacts/publish && zip -qr ../ttui-client-android-build.zip .)
+                asset="artifacts/ttui-client-android-build.zip"
+              fi
+              ;;
+            gradle)
+              apk="$(find . -path '*/build/outputs/apk/*.apk' -type f 2>/dev/null | head -n 1 || true)"
+              if [ -n "$apk" ]; then
+                cp "$apk" artifacts/ttui-client-android-build.apk
+                asset="artifacts/ttui-client-android-build.apk"
+              fi
+              ;;
+          esac
+          if [ -n "$asset" ]; then echo "asset=$asset" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Upload build artifact
+        if: steps.package.outputs.asset != ''
         uses: actions/upload-artifact@v4
         with:
-          name: ttui-client-android-apk
-          path: '**/build/outputs/apk/**/*.apk'
-          if-no-files-found: ignore
+          name: ttui-client-android-build
+          path: ${{ steps.package.outputs.asset }}
+          if-no-files-found: error
 
       - name: Upload test results
         if: always() && steps.detect.outputs.kind == 'dotnet'
@@ -89,3 +120,19 @@ jobs:
           name: android-test-results
           path: artifacts/test-results
           if-no-files-found: ignore
+
+      - name: Publish build pre-release (main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.package.outputs.asset != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: build-${{ github.run_number }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ASSET: ${{ steps.package.outputs.asset }}
+        run: |
+          gh release create "$TAG" "$ASSET" \
+            --target "$SHA" \
+            --title "Android build ${{ github.run_number }}" \
+            --prerelease \
+            --notes "Автоматическая сборка из ветки main. Коммит: $SHA. Запуск: $RUN_URL"
