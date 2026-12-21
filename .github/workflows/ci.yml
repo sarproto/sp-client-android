@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    name: Build Android client
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (with shared submodule, if any)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Detect project
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ls *.slnx *.sln >/dev/null 2>&1; then
+            echo "kind=dotnet" >> "$GITHUB_OUTPUT"
+          elif [ -x ./gradlew ]; then
+            echo "kind=gradle" >> "$GITHUB_OUTPUT"
+          else
+            echo "kind=none" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Report missing sources
+        if: steps.detect.outputs.kind == 'none'
+        run: echo "::notice title=Android-порт ещё не начат::В репозитории нет файла решения/проекта (*.sln, *.slnx или gradlew). Сборка включится автоматически, когда появится код."
+
+      - name: Setup .NET
+        if: steps.detect.outputs.kind == 'dotnet'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build and test (.NET)
+        if: steps.detect.outputs.kind == 'dotnet'
+        shell: bash
+        run: |
+          set -euo pipefail
+          solution="$(ls *.slnx *.sln 2>/dev/null | head -n 1)"
+          dotnet workload restore "$solution"
+          dotnet restore "$solution"
+          dotnet build "$solution" -c Release --no-restore
+          dotnet test "$solution" -c Release --no-build --logger "trx;LogFileName=android-tests.trx" --results-directory artifacts/test-results
+
+      - name: Setup Java
+        if: steps.detect.outputs.kind == 'gradle'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Build (Gradle)
+        if: steps.detect.outputs.kind == 'gradle'
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Upload APK
+        if: steps.detect.outputs.kind == 'gradle'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ttui-client-android-apk
+          path: '**/build/outputs/apk/**/*.apk'
+          if-no-files-found: ignore
+
+      - name: Upload test results
+        if: always() && steps.detect.outputs.kind == 'dotnet'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-results
+          path: artifacts/test-results
+          if-no-files-found: ignore
