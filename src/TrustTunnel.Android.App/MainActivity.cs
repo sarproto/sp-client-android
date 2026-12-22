@@ -36,6 +36,7 @@ public sealed class MainActivity : Activity
     private TextView _statusHintView = null!;
     private View _serverCapsule = null!;
     private KineticOrbView _orb = null!;
+    private Button _pasteButton = null!;
     private FrameLayout _contentContainer = null!;
     private string _activeTab = "home";
     private bool _dark = true;
@@ -86,6 +87,7 @@ public sealed class MainActivity : Activity
             Lifecycle = new AndroidLifecycle(this),
         };
         _main = new MainViewModel(services);
+        _dark = _main.Settings.Theme != AppTheme.Light;
         _main.Dashboard.PropertyChanged += (_, _) => RunOnUiThread(RefreshUi);
     }
 
@@ -201,6 +203,18 @@ public sealed class MainActivity : Activity
         _statusHintView.SetPadding(48, 8, 48, 0);
         centerCol.AddView(_statusHintView);
 
+        _pasteButton = new Button(this) { Text = UiContract.Texts.PasteLink, TextSize = 15f };
+        _pasteButton.SetAllCaps(false);
+        _pasteButton.SetPadding(48, 0, 48, 0);
+        var pasteBg = new GradientDrawable();
+        pasteBg.SetColor(Color.ParseColor(UiContract.Palette.Accent));
+        pasteBg.SetCornerRadius(44);
+        _pasteButton.Background = pasteBg;
+        _pasteButton.SetTextColor(Color.White);
+        _pasteButton.Click += (_, _) => _main.Servers.ImportClipboardCommand.Execute(null);
+        centerCol.AddView(_pasteButton, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WrapContent, 104) { TopMargin = 28 });
+
         stage.AddView(centerCol, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Center));
 
@@ -215,15 +229,17 @@ public sealed class MainActivity : Activity
         var list = new LinearLayout(this) { Orientation = Orientation.Vertical };
         list.SetPadding(48, 120, 48, 220);
 
-        var pasteBtn = new Button(this) { Text = "📋", TextSize = 22f };
+        var pasteBtn = new Button(this) { Text = UiContract.Texts.PasteLink, TextSize = 15f };
         pasteBtn.SetAllCaps(false);
+        pasteBtn.SetPadding(48, 0, 48, 0);
         var pbg = new GradientDrawable();
         pbg.SetColor(Color.ParseColor("#5B8DEF"));
         pbg.SetCornerRadius(60);
         pasteBtn.Background = pbg;
         pasteBtn.SetTextColor(Color.White);
         pasteBtn.Click += (_, _) => _main.Servers.ImportClipboardCommand.Execute(null);
-        list.AddView(pasteBtn, new LinearLayout.LayoutParams(140, 110)
+        list.AddView(pasteBtn, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WrapContent, 110)
         {
             Gravity = GravityFlags.CenterHorizontal,
             BottomMargin = 36,
@@ -233,7 +249,7 @@ public sealed class MainActivity : Activity
         {
             var empty = new TextView(this)
             {
-                Text = "No servers yet.\nTap 📋 above to paste a tt:// link.",
+                Text = UiContract.Texts.EmptyServers + "\n" + UiContract.Texts.EmptyServersHint,
                 TextSize = 15f,
                 Gravity = GravityFlags.Center,
             };
@@ -284,7 +300,13 @@ public sealed class MainActivity : Activity
         tbg.SetCornerRadius(44);
         themeBtn.Background = tbg;
         themeBtn.SetTextColor(Color.ParseColor(_dark ? "#F4F7FC" : "#0E192D"));
-        themeBtn.Click += (_, _) => { _dark = !_dark; BuildUi(); RenderSettingsTab(); };
+        themeBtn.Click += (_, _) =>
+        {
+            _dark = !_dark;
+            _main.Settings.ThemeIndex = _dark ? (int)AppTheme.Dark : (int)AppTheme.Light;
+            BuildUi();
+            RenderSettingsTab();
+        };
         list.AddView(themeBtn, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, 130) { BottomMargin = 24 });
 
@@ -333,6 +355,7 @@ public sealed class MainActivity : Activity
         _serverNameView.Text = d.CurrentName + "  ⌄";
         _statusTitleView.Text = d.HeroTitle;
         _statusHintView.Text = d.HeroHint;
+        _pasteButton.Visibility = d.HasProfile ? ViewStates.Gone : ViewStates.Visible;
         _statusTitleView.SetTextColor(Color.ParseColor(d.IsConnected ? "#10D99B" : d.HasError ? "#FB7185" : (_dark ? "#F4F7FC" : "#0E192D")));
         _orb.UpdateState(d.State, d.HasProfile, !_dark);
     }
