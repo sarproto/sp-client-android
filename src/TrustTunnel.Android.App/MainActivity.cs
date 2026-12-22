@@ -124,6 +124,8 @@ public sealed class MainActivity : Activity
 
         bar.AddView(MakeDockIcon("⌂", "home"));
         bar.AddView(MakeDockIcon("◉", "servers"));
+        bar.AddView(MakeDockIcon("⇄", "routing"));
+        bar.AddView(MakeDockIcon("☰", "logs"));
         bar.AddView(MakeDockIcon("⚙", "settings"));
         return bar;
     }
@@ -148,9 +150,11 @@ public sealed class MainActivity : Activity
             BuildUi();
             if (key == "home") RenderHomeTab();
             else if (key == "servers") RenderServersTab();
+            else if (key == "routing") RenderRoutingTab();
+            else if (key == "logs") RenderLogsTab();
             else RenderSettingsTab();
         };
-        var lp = new LinearLayout.LayoutParams(128, 96) { LeftMargin = 10, RightMargin = 10 };
+        var lp = new LinearLayout.LayoutParams(96, 92) { LeftMargin = 6, RightMargin = 6 };
         btn.LayoutParameters = lp;
         return btn;
     }
@@ -310,11 +314,142 @@ public sealed class MainActivity : Activity
         list.AddView(themeBtn, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, 130) { BottomMargin = 24 });
 
+        var modeBtn = new Button(this)
+        {
+            Text = $"Mode: {_main.Dashboard.FriendlyModeTitle}",
+            TextSize = 16f,
+        };
+        modeBtn.SetAllCaps(false);
+        var mbg = new GradientDrawable();
+        mbg.SetColor(Color.ParseColor(_dark ? "#AA141E33" : "#FFFFFF"));
+        mbg.SetCornerRadius(44);
+        modeBtn.Background = mbg;
+        modeBtn.SetTextColor(Color.ParseColor(_dark ? "#F4F7FC" : "#0E192D"));
+        modeBtn.Click += (_, _) =>
+        {
+            var next = _main.Dashboard.IsTunMode ? ConnectionMode.Proxy : ConnectionMode.Tun;
+            _main.Dashboard.SetModeCommand.Execute(next);
+            RenderSettingsTab();
+        };
+        list.AddView(modeBtn, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, 130) { BottomMargin = 24 });
+
         var ver = new TextView(this) { Text = _main.Settings.Version, TextSize = 13f, Gravity = GravityFlags.Center };
         ver.SetTextColor(Color.ParseColor("#7688A6"));
         list.AddView(ver);
 
         _contentContainer.AddView(list);
+    }
+
+    private void RenderRoutingTab()
+    {
+        _contentContainer.RemoveAllViews();
+        var scroll = new ScrollView(this);
+        var list = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        list.SetPadding(48, 120, 48, 220);
+
+        var title = new TextView(this)
+        {
+            Text = UiContract.GetSection("routing").Title,
+            TextSize = 22f,
+            Gravity = GravityFlags.Center,
+        };
+        title.SetTextColor(Color.ParseColor(_dark ? "#F4F7FC" : "#0E192D"));
+        title.SetPadding(0, 0, 0, 24);
+        list.AddView(title);
+
+        if (_main.Routing.IsEmpty)
+        {
+            var empty = new TextView(this)
+            {
+                Text = "No routing rules yet.\nRules can be added in the desktop app.",
+                TextSize = 15f,
+                Gravity = GravityFlags.Center,
+            };
+            empty.SetTextColor(Color.ParseColor("#7688A6"));
+            empty.SetPadding(0, 64, 0, 0);
+            list.AddView(empty);
+        }
+        else
+        {
+            foreach (var rule in _main.Routing.Rules)
+            {
+                var captured = rule;
+                var card = new Button(this)
+                {
+                    Text = $"{captured.Name}\n{captured.ActionDisplay} · {captured.ProtocolDisplay}",
+                    TextSize = 14f,
+                    Gravity = GravityFlags.Left | GravityFlags.CenterVertical,
+                };
+                card.SetAllCaps(false);
+                card.SetPadding(32, 24, 32, 24);
+                card.SetTextColor(Color.ParseColor(captured.Enabled ? (_dark ? "#F4F7FC" : "#0E192D") : "#7688A6"));
+                var cbg = new GradientDrawable();
+                cbg.SetColor(Color.ParseColor(_dark ? "#AA141E33" : "#FFFFFF"));
+                cbg.SetCornerRadius(32);
+                card.Background = cbg;
+                card.Click += (_, _) =>
+                {
+                    captured.Enabled = !captured.Enabled;
+                    RenderRoutingTab();
+                };
+                list.AddView(card, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = 16 });
+            }
+        }
+
+        scroll.AddView(list);
+        _contentContainer.AddView(scroll);
+    }
+
+    private void RenderLogsTab()
+    {
+        _contentContainer.RemoveAllViews();
+        var scroll = new ScrollView(this);
+        var list = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        list.SetPadding(40, 120, 40, 220);
+
+        var title = new TextView(this)
+        {
+            Text = UiContract.GetSection("logs").Title,
+            TextSize = 22f,
+            Gravity = GravityFlags.Center,
+        };
+        title.SetTextColor(Color.ParseColor(_dark ? "#F4F7FC" : "#0E192D"));
+        title.SetPadding(0, 0, 0, 24);
+        list.AddView(title);
+
+        var entries = _main.Logs.Entries;
+        if (entries.Count == 0)
+        {
+            var empty = new TextView(this)
+            {
+                Text = "No log entries yet.",
+                TextSize = 15f,
+                Gravity = GravityFlags.Center,
+            };
+            empty.SetTextColor(Color.ParseColor("#7688A6"));
+            empty.SetPadding(0, 64, 0, 0);
+            list.AddView(empty);
+        }
+        else
+        {
+            foreach (var entry in entries.Skip(Math.Max(0, entries.Count - 200)))
+            {
+                var row = new TextView(this)
+                {
+                    Text = $"{entry.Timestamp:HH:mm:ss}  {entry.Message}",
+                    TextSize = 12f,
+                    Typeface = global::Android.Graphics.Typeface.Monospace,
+                };
+                row.SetTextColor(Color.ParseColor(_dark ? "#D7E0EE" : "#1F2A3C"));
+                row.SetPadding(0, 4, 0, 4);
+                list.AddView(row);
+            }
+        }
+
+        scroll.AddView(list);
+        _contentContainer.AddView(scroll);
     }
 
     private void OnToggleClicked()
