@@ -54,16 +54,48 @@ jobs:
         shell: bash
         run: dotnet workload install android
 
+      - name: Configure Android release signing
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          ANDROID_SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
+          ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
+          ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_SIGNING_KEYSTORE_BASE64" || { echo "ANDROID_SIGNING_KEYSTORE_BASE64 secret is required"; exit 1; }
+          test -n "$ANDROID_SIGNING_STORE_PASSWORD" || { echo "ANDROID_SIGNING_STORE_PASSWORD secret is required"; exit 1; }
+          test -n "$ANDROID_SIGNING_KEY_ALIAS" || { echo "ANDROID_SIGNING_KEY_ALIAS secret is required"; exit 1; }
+          test -n "$ANDROID_SIGNING_KEY_PASSWORD" || { echo "ANDROID_SIGNING_KEY_PASSWORD secret is required"; exit 1; }
+          printf '%s' "$ANDROID_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ttui-release.keystore"
+          chmod 600 "$RUNNER_TEMP/ttui-release.keystore"
+
       - name: Publish Android APKs (arm64 & x64) and AAB (arm64)
         shell: bash
+        env:
+          ANDROID_SIGNING_KEYSTORE: ${{ runner.temp }}/ttui-release.keystore
+          ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
+          ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           mkdir -p artifacts/apk-arm64 artifacts/apk-x64 artifacts/aab-arm64
           proj="src/TrustTunnel.Android.App/TrustTunnel.Android.App.csproj"
+          sign_args=()
+          if [ -n "${ANDROID_SIGNING_KEYSTORE:-}" ] && [ -f "$ANDROID_SIGNING_KEYSTORE" ]; then
+            sign_args=(
+              -p:AndroidKeyStore=true
+              -p:AndroidSigningKeyStore="$ANDROID_SIGNING_KEYSTORE"
+              -p:AndroidSigningKeyAlias="$ANDROID_SIGNING_KEY_ALIAS"
+              -p:AndroidSigningKeyPass="$ANDROID_SIGNING_KEY_PASSWORD"
+              -p:AndroidSigningStorePass="$ANDROID_SIGNING_STORE_PASSWORD"
+            )
+          fi
 
-          dotnet publish "$proj" -f net10.0-android -c Release -p:RuntimeIdentifier=android-arm64 -p:AndroidPackageFormat=apk -p:AcceptAndroidSDKLicenses=true -o artifacts/apk-arm64
-          dotnet publish "$proj" -f net10.0-android -c Release -p:RuntimeIdentifier=android-x64 -p:AndroidPackageFormat=apk -p:AcceptAndroidSDKLicenses=true -o artifacts/apk-x64
-          dotnet publish "$proj" -f net10.0-android -c Release -p:RuntimeIdentifier=android-arm64 -p:AndroidPackageFormat=aab -p:AcceptAndroidSDKLicenses=true -o artifacts/aab-arm64
+          dotnet publish "$proj" -f net10.0-android -c Release -p:RuntimeIdentifier=android-arm64 -p:AndroidPackageFormat=apk -p:AcceptAndroidSDKLicenses=true "${sign_args[@]}" -o artifacts/apk-arm64
+          dotnet publish "$proj" -f net10.0-android -c Release -p:RuntimeIdentifier=android-x64 -p:AndroidPackageFormat=apk -p:AcceptAndroidSDKLicenses=true "${sign_args[@]}" -o artifacts/apk-x64
+          dotnet publish "$proj" -f net10.0-android -c Release -p:RuntimeIdentifier=android-arm64 -p:AndroidPackageFormat=aab -p:AcceptAndroidSDKLicenses=true "${sign_args[@]}" -o artifacts/aab-arm64
 
           apk_arm64="$(find artifacts/apk-arm64 -name '*-Signed.apk' -o -name '*.apk' | head -n 1)"
           apk_x64="$(find artifacts/apk-x64 -name '*-Signed.apk' -o -name '*.apk' | head -n 1)"
@@ -71,6 +103,19 @@ jobs:
           test -n "$apk_arm64" && cp "$apk_arm64" artifacts/ttui-client-android-arm64.apk
           test -n "$apk_x64" && cp "$apk_x64" artifacts/ttui-client-android-x64.apk
           test -n "$aab_arm64" && cp "$aab_arm64" artifacts/ttui-client-android-arm64.aab
+
+          if [ ${#sign_args[@]} -gt 0 ]; then
+            apksigner="$(ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+            if [ -n "$apksigner" ]; then
+              for f in artifacts/ttui-client-android-*.apk; do
+                echo "Verifying signature: $f"
+                "$apksigner" verify --verbose "$f" >/dev/null
+              done
+            else
+              echo "apksigner not found; skipping APK signature verification"
+            fi
+          fi
+
           (cd artifacts && sha256sum ttui-client-android-arm64.apk ttui-client-android-x64.apk ttui-client-android-arm64.aab > SHA256SUMS.txt)
 
       - name: Upload build artifacts
