@@ -1,13 +1,13 @@
-using TrustTunnel.Core.Platform;
+using Spui.Core.Platform;
 
-namespace TrustTunnel.Platform.Android;
+namespace Spui.Platform.Android;
 
 public static class AndroidAppPaths
 {
     public static AppPaths Create(string filesDir, string? nativeLibDir = null)
     {
         var root = string.IsNullOrWhiteSpace(filesDir)
-            ? Path.Combine(Path.GetTempPath(), "TrustTunnelAndroid")
+            ? Path.Combine(Path.GetTempPath(), "SpuiAndroid")
             : filesDir;
         return new AppPaths(root, nativeLibDir ?? Path.Combine(root, "native"));
     }
@@ -36,23 +36,23 @@ public sealed class AndroidProtocolService : IUrlProtocolService
     public void Unregister() { }
 }
 
-/// <summary>Status-only engine manager for the embedded native <c>libtrusttunnel_client.so</c> library.</summary>
+/// <summary>Status-only engine manager for the embedded native <c>libspui_client.so</c> library.</summary>
 public sealed class AndroidEmbeddedEngineManager : IEngineManager
 {
     private readonly string _version;
 
     public AndroidEmbeddedEngineManager(string version = "embedded-1.0.0") => _version = version;
 
-    public string ExecutableFileName => "libtrusttunnel_client.so";
-    public string? BundledExecutablePath => "embedded://libtrusttunnel_client.so";
+    public string ExecutableFileName => "libspui_client.so";
+    public string? BundledExecutablePath => "embedded://libspui_client.so";
 
     public EngineInfo? Find(string? configuredPath = null) =>
-        new("embedded://libtrusttunnel_client.so", "", _version, IsBundled: true);
+        new("embedded://libspui_client.so", "", _version, IsBundled: true);
 
     public Task<EngineDownloadResult> DownloadLatestAsync(
         IProgress<(double Percent, string Status)>? progress = null,
         CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("The TrustTunnel engine is embedded inside the Android app.");
+        throw new NotSupportedException("The Spui engine is embedded inside the Android app.");
 }
 
 public sealed class AndroidTrafficMeter : ITrafficMeter

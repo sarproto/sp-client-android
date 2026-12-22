@@ -1,9 +1,9 @@
 using System.Text.Json;
-using TrustTunnel.Core.Models;
-using TrustTunnel.Core.Platform;
-using TrustTunnel.Core.Routing;
+using Spui.Core.Models;
+using Spui.Core.Platform;
+using Spui.Core.Routing;
 
-namespace TrustTunnel.Platform.Android;
+namespace Spui.Platform.Android;
 
 /// <summary>Serialized tunnel configuration passed to Android's foreground <c>VpnService</c>.</summary>
 public sealed class AndroidTunnelConfig
@@ -52,7 +52,7 @@ public sealed class AndroidTunnelConfig
     public string ToJson() => JsonSerializer.Serialize(this);
 }
 
-/// <summary>Bridge to Android <c>VpnService</c> + embedded native <c>libtrusttunnel_client.so</c>.</summary>
+/// <summary>Bridge to Android <c>VpnService</c> + embedded native <c>libspui_client.so</c>.</summary>
 public interface IAndroidVpnBridge
 {
     event Action<VpnSessionState, string?>? TunnelStateChanged;

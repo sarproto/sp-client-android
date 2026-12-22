@@ -1,9 +1,9 @@
-using TrustTunnel.Core.Models;
-using TrustTunnel.Core.Platform;
-using TrustTunnel.Platform.Android;
+using Spui.Core.Models;
+using Spui.Core.Platform;
+using Spui.Platform.Android;
 using Xunit;
 
-namespace TrustTunnel.Android.Tests;
+namespace Spui.Android.Tests;
 
 public class AndroidPlatformTests
 {

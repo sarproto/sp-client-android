@@ -50,9 +50,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          dotnet restore TrustTunnel.Android.slnx
-          dotnet build TrustTunnel.Android.slnx -c Release --no-restore
-          dotnet test TrustTunnel.Android.slnx -c Release --no-build --logger "trx;LogFileName=android-tests.trx" --results-directory artifacts/test-results
+          dotnet restore Spui.Android.slnx
+          dotnet build Spui.Android.slnx -c Release --no-restore
+          dotnet test Spui.Android.slnx -c Release --no-build --logger "trx;LogFileName=android-tests.trx" --results-directory artifacts/test-results
 
       - name: Install .NET Android workload
         shell: bash
@@ -72,20 +72,20 @@ jobs:
           test -n "$ANDROID_SIGNING_STORE_PASSWORD" || { echo "ANDROID_SIGNING_STORE_PASSWORD secret is required"; exit 1; }
           test -n "$ANDROID_SIGNING_KEY_ALIAS" || { echo "ANDROID_SIGNING_KEY_ALIAS secret is required"; exit 1; }
           test -n "$ANDROID_SIGNING_KEY_PASSWORD" || { echo "ANDROID_SIGNING_KEY_PASSWORD secret is required"; exit 1; }
-          printf '%s' "$ANDROID_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ttui-release.keystore"
-          chmod 600 "$RUNNER_TEMP/ttui-release.keystore"
+          printf '%s' "$ANDROID_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/spui-release.keystore"
+          chmod 600 "$RUNNER_TEMP/spui-release.keystore"
 
       - name: Publish Android APKs (arm64 & x64) and AAB (arm64)
         shell: bash
         env:
-          ANDROID_SIGNING_KEYSTORE: ${{ runner.temp }}/ttui-release.keystore
+          ANDROID_SIGNING_KEYSTORE: ${{ runner.temp }}/spui-release.keystore
           ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
           ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
           ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           mkdir -p artifacts/apk-arm64 artifacts/apk-x64 artifacts/aab-arm64
-          proj="src/TrustTunnel.Android.App/TrustTunnel.Android.App.csproj"
+          proj="src/Spui.Android.App/Spui.Android.App.csproj"
           sign_args=()
           if [ -n "${ANDROID_SIGNING_KEYSTORE:-}" ] && [ -f "$ANDROID_SIGNING_KEYSTORE" ]; then
             sign_args=(
@@ -107,14 +107,14 @@ jobs:
           test -n "$apk_arm64" || { echo "No signed arm64 APK found"; find artifacts/apk-arm64 -type f; exit 1; }
           test -n "$apk_x64" || { echo "No signed x64 APK found"; find artifacts/apk-x64 -type f; exit 1; }
           test -n "$aab_arm64" || { echo "No signed arm64 AAB found"; find artifacts/aab-arm64 -type f; exit 1; }
-          cp "$apk_arm64" artifacts/ttui-client-android-arm64.apk
-          cp "$apk_x64" artifacts/ttui-client-android-x64.apk
-          cp "$aab_arm64" artifacts/ttui-client-android-arm64.aab
+          cp "$apk_arm64" artifacts/spui-client-android-arm64.apk
+          cp "$apk_x64" artifacts/spui-client-android-x64.apk
+          cp "$aab_arm64" artifacts/spui-client-android-arm64.aab
 
           if [ ${#sign_args[@]} -gt 0 ]; then
             apksigner="$(ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
             if [ -n "$apksigner" ]; then
-              for f in artifacts/ttui-client-android-*.apk; do
+              for f in artifacts/spui-client-android-*.apk; do
                 echo "Verifying signature: $f"
                 "$apksigner" verify --verbose "$f" >/dev/null
               done
@@ -123,16 +123,16 @@ jobs:
             fi
           fi
 
-          (cd artifacts && sha256sum ttui-client-android-arm64.apk ttui-client-android-x64.apk ttui-client-android-arm64.aab > SHA256SUMS.txt)
+          (cd artifacts && sha256sum spui-client-android-arm64.apk spui-client-android-x64.apk spui-client-android-arm64.aab > SHA256SUMS.txt)
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ttui-client-android-builds
+          name: spui-client-android-builds
           path: |
-            artifacts/ttui-client-android-arm64.apk
-            artifacts/ttui-client-android-x64.apk
-            artifacts/ttui-client-android-arm64.aab
+            artifacts/spui-client-android-arm64.apk
+            artifacts/spui-client-android-x64.apk
+            artifacts/spui-client-android-arm64.aab
             artifacts/SHA256SUMS.txt
           if-no-files-found: error
 
@@ -154,9 +154,9 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh release create "$TAG" \
-            artifacts/ttui-client-android-arm64.apk \
-            artifacts/ttui-client-android-x64.apk \
-            artifacts/ttui-client-android-arm64.aab \
+            artifacts/spui-client-android-arm64.apk \
+            artifacts/spui-client-android-x64.apk \
+            artifacts/spui-client-android-arm64.aab \
             artifacts/SHA256SUMS.txt \
             --target "$SHA" \
             --title "Android build ${{ github.run_number }}" \
@@ -172,10 +172,10 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           gh release create "$TAG" \
-            artifacts/ttui-client-android-arm64.apk \
-            artifacts/ttui-client-android-x64.apk \
-            artifacts/ttui-client-android-arm64.aab \
+            artifacts/spui-client-android-arm64.apk \
+            artifacts/spui-client-android-x64.apk \
+            artifacts/spui-client-android-arm64.aab \
             artifacts/SHA256SUMS.txt \
             --target "$SHA" \
-            --title "TrustTunnel UI for Android $TAG" \
+            --title "Spui UI for Android $TAG" \
             --generate-notes

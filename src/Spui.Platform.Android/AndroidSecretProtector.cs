@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using TrustTunnel.Core.Platform;
+using Spui.Core.Platform;
 
-namespace TrustTunnel.Platform.Android;
+namespace Spui.Platform.Android;
 
 /// <summary>Android Keystore persistence seam (implemented with Android.Security.Keystore on device).</summary>
 public interface IAndroidKeystoreBridge
@@ -17,7 +17,7 @@ public interface IAndroidKeystoreBridge
 public sealed class AndroidSecretProtector : ISecretProtector
 {
     public const string Prefix = "and1:";
-    public const string DefaultKeyAlias = "org.trusttunnel.ui.master_key";
+    public const string DefaultKeyAlias = "org.spui.ui.master_key";
 
     private readonly IAndroidKeystoreBridge _keystore;
     private readonly Base64SecretProtector _legacy = new();

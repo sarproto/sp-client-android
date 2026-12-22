@@ -12,9 +12,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\shared\src\TrustTunnel.Core\TrustTunnel.Core.csproj" />
-    <ProjectReference Include="..\..\shared\src\TrustTunnel.AppLogic\TrustTunnel.AppLogic.csproj" />
-    <ProjectReference Include="..\..\shared\src\TrustTunnel.Presentation\TrustTunnel.Presentation.csproj" />
-    <ProjectReference Include="..\..\src\TrustTunnel.Platform.Android\TrustTunnel.Platform.Android.csproj" />
+    <ProjectReference Include="..\..\shared\src\Spui.Core\Spui.Core.csproj" />
+    <ProjectReference Include="..\..\shared\src\Spui.AppLogic\Spui.AppLogic.csproj" />
+    <ProjectReference Include="..\..\shared\src\Spui.Presentation\Spui.Presentation.csproj" />
+    <ProjectReference Include="..\..\src\Spui.Platform.Android\Spui.Platform.Android.csproj" />
   </ItemGroup>
 </Project>

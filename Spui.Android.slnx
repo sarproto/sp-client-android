@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/shared/">
+    <Project Path="shared/src/Spui.Core/Spui.Core.csproj" />
+    <Project Path="shared/src/Spui.Engine/Spui.Engine.csproj" />
+    <Project Path="shared/src/Spui.Routing/Spui.Routing.csproj" />
+    <Project Path="shared/src/Spui.Desktop/Spui.Desktop.csproj" />
+    <Project Path="shared/src/Spui.AppLogic/Spui.AppLogic.csproj" />
+    <Project Path="shared/src/Spui.Presentation/Spui.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Spui.Platform.Android/Spui.Platform.Android.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Spui.Android.Tests/Spui.Android.Tests.csproj" />
+  </Folder>
+</Solution>

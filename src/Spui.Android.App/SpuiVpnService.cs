@@ -2,20 +2,20 @@ using Android.App;
 using Android.Content;
 using Android.Net;
 using Android.OS;
-using TrustTunnel.Core.Platform;
-using TrustTunnel.Platform.Android;
-using TrustTunnel.Presentation;
+using Spui.Core.Platform;
+using Spui.Platform.Android;
+using Spui.Presentation;
 
-namespace TrustTunnel.Android.App;
+namespace Spui.Android.App;
 
-/// <summary>Foreground Android VpnService that establishes the TUN interface and feeds the embedded TrustTunnel library.</summary>
-[global::Android.Runtime.Register("org.trusttunnel.ui.android.TrustTunnelVpnService")]
-public sealed class TrustTunnelVpnService : VpnService
+/// <summary>Foreground Android VpnService that establishes the TUN interface and feeds the embedded Spui library.</summary>
+[global::Android.Runtime.Register("org.spui.ui.android.SpuiVpnService")]
+public sealed class SpuiVpnService : VpnService
 {
-    public const string ActionStart = "org.trusttunnel.ui.android.action.START";
-    public const string ActionStop = "org.trusttunnel.ui.android.action.STOP";
+    public const string ActionStart = "org.spui.ui.android.action.START";
+    public const string ActionStop = "org.spui.ui.android.action.STOP";
     public const string ExtraConfigJson = "config_json";
-    private const string ChannelId = "trusttunnel_vpn";
+    private const string ChannelId = "spui_vpn";
     private const int NotificationId = 1001;
 
     private ParcelFileDescriptor? _tunInterface;
@@ -37,7 +37,7 @@ public sealed class TrustTunnelVpnService : VpnService
         try
         {
             var builder = new Builder(this)
-                .SetSession("TrustTunnel")
+                .SetSession("Spui")
                 .SetMtu(1350)
                 .AddAddress("10.0.0.2", 32)
                 .AddRoute("0.0.0.0", 0)
@@ -52,7 +52,7 @@ public sealed class TrustTunnelVpnService : VpnService
                 return StartCommandResult.NotSticky;
             }
 
-            // NOTE: Pass _tunInterface.Fd and ExtraConfigJson into the embedded libtrusttunnel_client.so JNI entry point.
+            // NOTE: Pass _tunInterface.Fd and ExtraConfigJson into the embedded libspui_client.so JNI entry point.
             var manager = (NotificationManager?)GetSystemService(NotificationService);
             manager?.Notify(NotificationId, BuildNotification(UiContract.Texts.ConnectedTitle));
             StateChanged?.Invoke(VpnSessionState.Connected, null);
@@ -83,7 +83,7 @@ public sealed class TrustTunnelVpnService : VpnService
     private void EnsureNotificationChannel()
     {
         if (!OperatingSystem.IsAndroidVersionAtLeast(26)) return;
-        var channel = new NotificationChannel(ChannelId, "TrustTunnel Protection", NotificationImportance.Low)
+        var channel = new NotificationChannel(ChannelId, "Spui Protection", NotificationImportance.Low)
         {
             Description = "Shows whether your internet safety is turned on"
         };
@@ -96,7 +96,7 @@ public sealed class TrustTunnelVpnService : VpnService
         var openIntent = new Intent(this, typeof(MainActivity));
         var openPending = PendingIntent.GetActivity(this, 0, openIntent, PendingIntentFlags.Immutable);
 
-        var stopIntent = new Intent(this, typeof(TrustTunnelVpnService)).SetAction(ActionStop);
+        var stopIntent = new Intent(this, typeof(SpuiVpnService)).SetAction(ActionStop);
         var stopPending = PendingIntent.GetService(this, 1, stopIntent, PendingIntentFlags.Immutable);
 
 #pragma warning disable CA1422
@@ -106,7 +106,7 @@ public sealed class TrustTunnelVpnService : VpnService
 #pragma warning restore CA1422
 
         return builder
-            .SetContentTitle("TrustTunnel")
+            .SetContentTitle("Spui")
             .SetContentText(text)
             .SetSmallIcon(global::Android.Resource.Drawable.IcLockLock)
             .SetOngoing(true)
