@@ -15,6 +15,7 @@ using TrustTunnel.Core.State;
 using TrustTunnel.Core.Toml;
 using TrustTunnel.Core.Utils;
 using TrustTunnel.Platform.Android;
+using TrustTunnel.Presentation;
 using TrustTunnel.Presentation.Services;
 using TrustTunnel.Presentation.ViewModels;
 
@@ -330,8 +331,8 @@ public sealed class MainActivity : Activity
         var d = _main.Dashboard;
         _serverCapsule.Visibility = d.HasProfile ? ViewStates.Visible : ViewStates.Invisible;
         _serverNameView.Text = d.CurrentName + "  ⌄";
-        _statusTitleView.Text = !d.HasProfile ? "Add a server" : d.FriendlyStatusTitle;
-        _statusHintView.Text = !d.HasProfile ? "Tap + or paste a tt:// link" : d.FriendlyStatusHint;
+        _statusTitleView.Text = d.HeroTitle;
+        _statusHintView.Text = d.HeroHint;
         _statusTitleView.SetTextColor(Color.ParseColor(d.IsConnected ? "#10D99B" : d.HasError ? "#FB7185" : (_dark ? "#F4F7FC" : "#0E192D")));
         _orb.UpdateState(d.State, d.HasProfile, !_dark);
     }
