@@ -87,7 +87,7 @@ public sealed class MainActivity : Activity
             Lifecycle = new AndroidLifecycle(this),
         };
         _main = new MainViewModel(services);
-        _dark = _main.Settings.Theme != AppTheme.Light;
+        _dark = _main.Settings.ThemeIndex != (int)AppTheme.Light;
         _main.Dashboard.PropertyChanged += (_, _) => RunOnUiThread(RefreshUi);
     }
 
