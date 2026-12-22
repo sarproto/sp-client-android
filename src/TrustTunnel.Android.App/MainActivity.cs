@@ -440,7 +440,7 @@ public sealed class MainActivity : Activity
                 {
                     Text = $"{entry.Timestamp:HH:mm:ss}  {entry.Message}",
                     TextSize = 12f,
-                    Typeface = Android.Graphics.Typeface.Monospace,
+                    Typeface = global::Android.Graphics.Typeface.Monospace,
                 };
                 row.SetTextColor(Color.ParseColor(_dark ? "#D7E0EE" : "#1F2A3C"));
                 row.SetPadding(0, 4, 0, 4);
