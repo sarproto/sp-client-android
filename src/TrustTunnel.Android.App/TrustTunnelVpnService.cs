@@ -4,6 +4,7 @@ using Android.Net;
 using Android.OS;
 using TrustTunnel.Core.Platform;
 using TrustTunnel.Platform.Android;
+using TrustTunnel.Presentation;
 
 namespace TrustTunnel.Android.App;
 
@@ -53,7 +54,7 @@ public sealed class TrustTunnelVpnService : VpnService
 
             // NOTE: Pass _tunInterface.Fd and ExtraConfigJson into the embedded libtrusttunnel_client.so JNI entry point.
             var manager = (NotificationManager?)GetSystemService(NotificationService);
-            manager?.Notify(NotificationId, BuildNotification("You're protected!"));
+            manager?.Notify(NotificationId, BuildNotification(UiContract.Texts.ConnectedTitle));
             StateChanged?.Invoke(VpnSessionState.Connected, null);
         }
         catch (Exception ex)
@@ -110,7 +111,7 @@ public sealed class TrustTunnelVpnService : VpnService
             .SetSmallIcon(global::Android.Resource.Drawable.IcLockLock)
             .SetOngoing(true)
             .SetContentIntent(openPending)
-            .AddAction(new Notification.Action.Builder(null, "Turn Off", stopPending).Build())
+            .AddAction(new Notification.Action.Builder(null, UiContract.Texts.TurnOff, stopPending).Build())
             .Build();
     }
 }
