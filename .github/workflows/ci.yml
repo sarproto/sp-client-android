@@ -97,12 +97,15 @@ jobs:
           dotnet publish "$proj" -f net10.0-android -c Release -p:RuntimeIdentifier=android-x64 -p:AndroidPackageFormat=apk -p:AcceptAndroidSDKLicenses=true "${sign_args[@]}" -o artifacts/apk-x64
           dotnet publish "$proj" -f net10.0-android -c Release -p:RuntimeIdentifier=android-arm64 -p:AndroidPackageFormat=aab -p:AcceptAndroidSDKLicenses=true "${sign_args[@]}" -o artifacts/aab-arm64
 
-          apk_arm64="$(find artifacts/apk-arm64 -name '*-Signed.apk' -o -name '*.apk' | head -n 1)"
-          apk_x64="$(find artifacts/apk-x64 -name '*-Signed.apk' -o -name '*.apk' | head -n 1)"
-          aab_arm64="$(find artifacts/aab-arm64 -name '*-Signed.aab' -o -name '*.aab' | head -n 1)"
-          test -n "$apk_arm64" && cp "$apk_arm64" artifacts/ttui-client-android-arm64.apk
-          test -n "$apk_x64" && cp "$apk_x64" artifacts/ttui-client-android-x64.apk
-          test -n "$aab_arm64" && cp "$aab_arm64" artifacts/ttui-client-android-arm64.aab
+          apk_arm64="$(find artifacts/apk-arm64 -name '*-Signed.apk' | head -n 1)"
+          apk_x64="$(find artifacts/apk-x64 -name '*-Signed.apk' | head -n 1)"
+          aab_arm64="$(find artifacts/aab-arm64 -name '*-Signed.aab' | head -n 1)"
+          test -n "$apk_arm64" || { echo "No signed arm64 APK found"; find artifacts/apk-arm64 -type f; exit 1; }
+          test -n "$apk_x64" || { echo "No signed x64 APK found"; find artifacts/apk-x64 -type f; exit 1; }
+          test -n "$aab_arm64" || { echo "No signed arm64 AAB found"; find artifacts/aab-arm64 -type f; exit 1; }
+          cp "$apk_arm64" artifacts/ttui-client-android-arm64.apk
+          cp "$apk_x64" artifacts/ttui-client-android-x64.apk
+          cp "$aab_arm64" artifacts/ttui-client-android-arm64.aab
 
           if [ ${#sign_args[@]} -gt 0 ]; then
             apksigner="$(ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
