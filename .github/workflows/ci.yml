@@ -21,101 +21,71 @@ env:
 
 jobs:
   build-release:
-    name: Build and release Android client
+    name: Build, test, package and release Android client
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Checkout (with shared submodule, if any)
+      - name: Checkout (with shared submodule)
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Detect project
-        id: detect
-        shell: bash
-        run: |
-          set -euo pipefail
-          if ls *.slnx *.sln >/dev/null 2>&1; then
-            echo "kind=dotnet" >> "$GITHUB_OUTPUT"
-          elif [ -x ./gradlew ]; then
-            echo "kind=gradle" >> "$GITHUB_OUTPUT"
-          else
-            echo "kind=none" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Report missing sources
-        if: steps.detect.outputs.kind == 'none'
-        run: echo "::notice title=Android port not started::No solution or project file found (*.sln, *.slnx or gradlew). Build and release will start automatically once the code is added."
-
-      - name: Setup .NET
-        if: steps.detect.outputs.kind == 'dotnet'
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Build and test (.NET)
-        if: steps.detect.outputs.kind == 'dotnet'
-        shell: bash
-        run: |
-          set -euo pipefail
-          solution="$(ls *.slnx *.sln 2>/dev/null | head -n 1)"
-          dotnet workload restore "$solution"
-          dotnet restore "$solution"
-          dotnet build "$solution" -c Release --no-restore
-          dotnet test "$solution" -c Release --no-build --logger "trx;LogFileName=android-tests.trx" --results-directory artifacts/test-results
-
       - name: Setup Java
-        if: steps.detect.outputs.kind == 'gradle'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
-      - name: Build (Gradle)
-        if: steps.detect.outputs.kind == 'gradle'
-        run: ./gradlew --no-daemon assembleDebug
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
 
-      - name: Package build
-        id: package
+      - name: Build and test portable layer
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p artifacts
-          asset=""
-          case "${{ steps.detect.outputs.kind }}" in
-            dotnet)
-              for proj in $(find . -name '*.csproj' -not -path './shared/*' -not -path '*/tests/*'); do
-                if grep -qE '<OutputType>(Exe|WinExe)</OutputType>' "$proj"; then
-                  dotnet publish "$proj" -c Release --no-restore -o artifacts/publish
-                fi
-              done
-              if [ -d artifacts/publish ] && [ -n "$(ls -A artifacts/publish 2>/dev/null)" ]; then
-                (cd artifacts/publish && zip -qr ../ttui-client-android-build.zip .)
-                asset="artifacts/ttui-client-android-build.zip"
-              fi
-              ;;
-            gradle)
-              apk="$(find . -path '*/build/outputs/apk/*.apk' -type f 2>/dev/null | head -n 1 || true)"
-              if [ -n "$apk" ]; then
-                cp "$apk" artifacts/ttui-client-android-build.apk
-                asset="artifacts/ttui-client-android-build.apk"
-              fi
-              ;;
-          esac
-          if [ -n "$asset" ]; then echo "asset=$asset" >> "$GITHUB_OUTPUT"; fi
+          dotnet restore TrustTunnel.Android.slnx
+          dotnet build TrustTunnel.Android.slnx -c Release --no-restore
+          dotnet test TrustTunnel.Android.slnx -c Release --no-build --logger "trx;LogFileName=android-tests.trx" --results-directory artifacts/test-results
 
-      - name: Upload build artifact
-        if: steps.package.outputs.asset != ''
+      - name: Install .NET Android workload
+        shell: bash
+        run: dotnet workload install android
+
+      - name: Publish Android APKs (arm64 & x64) and AAB (arm64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/apk-arm64 artifacts/apk-x64 artifacts/aab-arm64
+          proj="src/TrustTunnel.Android.App/TrustTunnel.Android.App.csproj"
+
+          dotnet publish "$proj" -f net10.0-android -c Release -p:RuntimeIdentifier=android-arm64 -p:AndroidPackageFormat=apk -p:AcceptAndroidSDKLicenses=true -o artifacts/apk-arm64
+          dotnet publish "$proj" -f net10.0-android -c Release -p:RuntimeIdentifier=android-x64 -p:AndroidPackageFormat=apk -p:AcceptAndroidSDKLicenses=true -o artifacts/apk-x64
+          dotnet publish "$proj" -f net10.0-android -c Release -p:RuntimeIdentifier=android-arm64 -p:AndroidPackageFormat=aab -p:AcceptAndroidSDKLicenses=true -o artifacts/aab-arm64
+
+          apk_arm64="$(find artifacts/apk-arm64 -name '*-Signed.apk' -o -name '*.apk' | head -n 1)"
+          apk_x64="$(find artifacts/apk-x64 -name '*-Signed.apk' -o -name '*.apk' | head -n 1)"
+          aab_arm64="$(find artifacts/aab-arm64 -name '*-Signed.aab' -o -name '*.aab' | head -n 1)"
+          test -n "$apk_arm64" && cp "$apk_arm64" artifacts/ttui-client-android-arm64.apk
+          test -n "$apk_x64" && cp "$apk_x64" artifacts/ttui-client-android-x64.apk
+          test -n "$aab_arm64" && cp "$aab_arm64" artifacts/ttui-client-android-arm64.aab
+          (cd artifacts && sha256sum ttui-client-android-arm64.apk ttui-client-android-x64.apk ttui-client-android-arm64.aab > SHA256SUMS.txt)
+
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ttui-client-android-build
-          path: ${{ steps.package.outputs.asset }}
+          name: ttui-client-android-builds
+          path: |
+            artifacts/ttui-client-android-arm64.apk
+            artifacts/ttui-client-android-x64.apk
+            artifacts/ttui-client-android-arm64.aab
+            artifacts/SHA256SUMS.txt
           if-no-files-found: error
 
       - name: Upload test results
-        if: always() && steps.detect.outputs.kind == 'dotnet'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: android-test-results
@@ -130,22 +100,16 @@ jobs:
           TAG: build-${{ github.run_number }}
           SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          ASSET: ${{ steps.package.outputs.asset }}
         run: |
-          notes="Automated build from the main branch. Commit: $SHA. Run: $RUN_URL"
-          if [ -n "$ASSET" ]; then
-            gh release create "$TAG" "$ASSET" \
-              --target "$SHA" \
-              --title "Android build ${{ github.run_number }}" \
-              --prerelease \
-              --notes "$notes"
-          else
-            gh release create "$TAG" \
-              --target "$SHA" \
-              --title "Android build ${{ github.run_number }}" \
-              --prerelease \
-              --notes "$notes The Android port has not started yet: there are no platform sources in this repository, so binary assets will appear once the project is added."
-          fi
+          gh release create "$TAG" \
+            artifacts/ttui-client-android-arm64.apk \
+            artifacts/ttui-client-android-x64.apk \
+            artifacts/ttui-client-android-arm64.aab \
+            artifacts/SHA256SUMS.txt \
+            --target "$SHA" \
+            --title "Android build ${{ github.run_number }}" \
+            --prerelease \
+            --notes "Automated Android APK/AAB builds (arm64 & x64) from main. Commit: $SHA. Run: $RUN_URL"
 
       - name: Publish stable release (version tag)
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
@@ -154,16 +118,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          ASSET: ${{ steps.package.outputs.asset }}
         run: |
-          notes="TrustTunnel UI for Android $TAG. Automated build from tag $TAG. Commit: $SHA. Run: $RUN_URL"
-          if [ -n "$ASSET" ]; then
-            gh release create "$TAG" "$ASSET" \
-              --title "TrustTunnel UI for Android $TAG" \
-              --notes "$notes"
-          else
-            gh release create "$TAG" \
-              --title "TrustTunnel UI for Android $TAG" \
-              --notes "$notes The Android port has not started yet: there are no platform sources in this repository, so this release contains only the source archive."
-          fi
+          gh release create "$TAG" \
+            artifacts/ttui-client-android-arm64.apk \
+            artifacts/ttui-client-android-x64.apk \
+            artifacts/ttui-client-android-arm64.aab \
+            artifacts/SHA256SUMS.txt \
+            --target "$SHA" \
+            --title "TrustTunnel UI for Android $TAG" \
+            --generate-notes

@@ -1,40 +1,42 @@
 # TrustTunnel UI — Android (`ttui-client-android`)
 
-> **Status: port not started yet.** The repository currently contains only this description and the
-> license — there is no Android client source code yet.
+A simple, kid-friendly **TrustTunnel** VPN client for Android built around the shared portable layer
+[ttui-client-shared](https://github.com/trusttunnel-ui/ttui-client-shared) (`shared/` submodule).
 
-A client for the **TrustTunnel** VPN protocol for Android. The platform-independent core (models,
-`tt://`/TOML, routing, subscriptions, `ConnectionController`, ViewModels) is already available in
-[ttui-client-shared](https://github.com/trusttunnel-ui/ttui-client-shared); the working Windows version
-lives in [ttui-client-windows](https://github.com/trusttunnel-ui/ttui-client-windows).
+## What's included
 
-## What will appear in this repository
+- `src/TrustTunnel.Platform.Android` (`net10.0`) — portable, unit-tested Android adapters:
+  - `AndroidAppPaths` — app container paths (`FilesDir`);
+  - `AndroidSecretProtector` — AES-256-GCM envelope encryption backed by `IAndroidKeystoreBridge` (with legacy `plain1:` compatibility);
+  - `AndroidVpnBackend` / `AndroidVpnSession` / `AndroidTunnelConfig` — `VpnService` session state machine, JSON IPC config, and `RoutingCompiler` split-tunneling;
+  - `AndroidPrivilegeService`, `AndroidStartupService`, `AndroidProtocolService`, `AndroidEmbeddedEngineManager`, `AndroidTrafficMeter`.
+- `src/TrustTunnel.Android.App` (`net10.0-android`) — native Android app head featuring:
+  - `MainActivity` — simple 3-tab UI (`Home`, `Servers`, `More`), animated breathing shield orb with spring bounce, one-tap **Turn On / Turn Off**, `tt://` deep-link intent handling, and dark/bright toggle;
+  - `TrustTunnelVpnService` — foreground `VpnService` with persistent notification and one-tap **Turn Off** action;
+  - `Properties/AndroidManifest.xml` — VPN permission, foreground service declaration, and `tt://` `<intent-filter>`.
+- `tests/TrustTunnel.Android.Tests` — unit tests for Android adapters and VPN session lifecycle.
 
-The porting checklist and contracts are in
-[PORTING.md](https://github.com/trusttunnel-ui/ttui-client-shared/blob/main/docs/PORTING.md).
+## Build and test
 
-- An Android UI head (.NET MAUI or Jetpack Compose) built around the same `MainViewModel` and sections:
-  `dashboard`, `servers`, `routing`, `logs`, `settings`.
-- The `TrustTunnel.Platform.Android` project with adapters for the `TrustTunnel.Core.Platform` contracts:
-  - `IAppPaths` — `Context.FilesDir`;
-  - `ISecretProtector` — Android Keystore / EncryptedSharedPreferences;
-  - `ISystemProxy`, `IProcessResolver` — `UnsupportedSystemProxy` / `NullProcessResolver`;
-  - `IPrivilegeService` — elevation not supported;
-  - `IStartupService` — not supported (or WorkManager);
-  - `IUrlProtocolService` — `<intent-filter>` for the `tt://` scheme in `AndroidManifest.xml`;
-  - `ITrafficMeter` — `TrafficStats`/accounting in `VpnService`;
-  - `INetworkProbe`, `IUiDispatcher`, `IEngineManager` ("embedded in the app" stub).
-- A dedicated `IVpnBackend`/`IVpnSession` on top of `VpnService` (foreground service) and the embedded
-  TrustTunnel library — `DesktopVpnBackend` is not used on mobile.
-- The shared code is connected as the `shared/` git submodule
-  (`git submodule add https://github.com/trusttunnel-ui/ttui-client-shared.git shared`).
+Portable adapters & tests (runs on Windows, Linux, macOS without the Android workload):
 
-## Build
+```bash
+dotnet build TrustTunnel.Android.slnx -c Release
+dotnet test TrustTunnel.Android.slnx -c Release --no-build
+```
 
-Not applicable yet: there is no source code in this repository. CI auto-detects a .NET solution
-(`*.sln`/`*.slnx`) or a Gradle wrapper (`gradlew`) as soon as one is added.
+Native Android app (`net10.0-android`, requires `.NET` Android workload and Android SDK):
+
+```bash
+dotnet workload install android
+dotnet build src/TrustTunnel.Android.App/TrustTunnel.Android.App.csproj -c Release
+```
+
+## Notes
+
+- To complete packet forwarding inside `TrustTunnelVpnService`, link the compiled native `libtrusttunnel_client.so` (JNI) and pass `_tunInterface.Fd` + `ExtraConfigJson` into it.
+- For remote GitHub Actions CI, push the updated `ttui-client-shared` commit referenced by `shared/`.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The official [TrustTunnel Client](https://github.com/TrustTunnel/TrustTunnelClient)
-engine is Apache-2.0.
+MIT, see [LICENSE](LICENSE). The official [TrustTunnel Client](https://github.com/TrustTunnel/TrustTunnelClient) engine is Apache-2.0.

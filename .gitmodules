@@ -1,0 +1,3 @@
+[submodule "shared"]
+	path = shared
+	url = https://github.com/trusttunnel-ui/ttui-client-shared.git

@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/shared/">
+    <Project Path="shared/src/TrustTunnel.Core/TrustTunnel.Core.csproj" />
+    <Project Path="shared/src/TrustTunnel.Engine/TrustTunnel.Engine.csproj" />
+    <Project Path="shared/src/TrustTunnel.Routing/TrustTunnel.Routing.csproj" />
+    <Project Path="shared/src/TrustTunnel.Desktop/TrustTunnel.Desktop.csproj" />
+    <Project Path="shared/src/TrustTunnel.AppLogic/TrustTunnel.AppLogic.csproj" />
+    <Project Path="shared/src/TrustTunnel.Presentation/TrustTunnel.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/TrustTunnel.Platform.Android/TrustTunnel.Platform.Android.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TrustTunnel.Android.Tests/TrustTunnel.Android.Tests.csproj" />
+  </Folder>
+</Solution>
