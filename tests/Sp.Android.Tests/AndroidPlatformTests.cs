@@ -80,6 +80,11 @@ public class AndroidPlatformTests
         Assert.Equal("general", bridge.LastConfig!.VpnMode);
         Assert.Contains("example.org", bridge.LastConfig.Exclusions);
         Assert.Equal(1400, bridge.LastConfig.Mtu);
+        Assert.Contains("[listener.tun]", bridge.LastConfig.Toml);
+        Assert.Contains("hostname = \"nl.example.com\"", bridge.LastConfig.Toml);
+        Assert.Contains("addresses = [\"203.0.113.10:443\"]", bridge.LastConfig.Toml);
+        Assert.Contains("mtu_size = 1400", bridge.LastConfig.Toml);
+        Assert.Contains("0.0.0.0/0", bridge.LastConfig.IncludedRoutes);
         Assert.Equal(2048, session.Traffic.BytesDown);
 
         await session.StopAsync();

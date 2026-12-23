@@ -691,36 +691,150 @@ public sealed class MainActivity : Activity
 
     private sealed class AndroidServiceBridge : IAndroidVpnBridge
     {
+        private const string ServiceClass = "org.sp.ui.android.SpVpnService";
+        private const string ActionStart = "org.sp.ui.android.action.START";
+        private const string ActionStop = "org.sp.ui.android.action.STOP";
+        private const string StateAction = "org.sp.ui.android.VPN_STATE";
+        private const string ExtraConfigJson = "config_json";
+        private const string ExtraState = "state";
+        private const string ExtraError = "error";
+
         private readonly Context _context;
+        private readonly BroadcastReceiver _receiver;
+        private TaskCompletionSource<bool>? _startTcs;
+        private TaskCompletionSource<bool>? _stopTcs;
+        private bool _stopping;
+        private bool _connected;
+        private long _rxBase;
+        private long _txBase;
+
         public event Action<VpnSessionState, string?>? TunnelStateChanged;
 
         public AndroidServiceBridge(Context context)
         {
             _context = context;
-            SpVpnService.StateChanged += (s, err) => TunnelStateChanged?.Invoke(s, err);
+            _receiver = new StateReceiver(this);
+            var filter = new IntentFilter(StateAction);
+            if (OperatingSystem.IsAndroidVersionAtLeast(33))
+                _context.RegisterReceiver(_receiver, filter, ReceiverFlags.NotExported);
+            else
+                _context.RegisterReceiver(_receiver, filter);
         }
 
-        public Task StartTunnelAsync(AndroidTunnelConfig config, CancellationToken cancellationToken)
+        public async Task StartTunnelAsync(AndroidTunnelConfig config, CancellationToken cancellationToken)
         {
-            var intent = new Intent(_context, typeof(SpVpnService))
-                .SetAction(SpVpnService.ActionStart)
-                .PutExtra(SpVpnService.ExtraConfigJson, config.ToJson());
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _startTcs = tcs;
+            _stopping = false;
+            _connected = false;
+            try
+            {
+                _rxBase = ReadTotalRx();
+                _txBase = ReadTotalTx();
+            }
+            catch { _rxBase = 0; _txBase = 0; }
+
+            var intent = new Intent()
+                .SetClassName(_context.PackageName!, ServiceClass)
+                .SetAction(ActionStart)
+                .PutExtra(ExtraConfigJson, config.ToJson());
             if (OperatingSystem.IsAndroidVersionAtLeast(26))
                 _context.StartForegroundService(intent);
             else
                 _context.StartService(intent);
-            return Task.CompletedTask;
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(45));
+            try
+            {
+                await tcs.Task.WaitAsync(timeout.Token);
+            }
+            catch (System.OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                await StopTunnelAsync(TimeSpan.FromSeconds(3));
+                throw new TimeoutException("The VPN tunnel did not connect within 45 seconds.");
+            }
         }
 
-        public Task StopTunnelAsync(TimeSpan timeout)
+        public async Task StopTunnelAsync(TimeSpan timeout)
         {
-            var intent = new Intent(_context, typeof(SpVpnService))
-                .SetAction(SpVpnService.ActionStop);
-            _context.StartService(intent);
-            return Task.CompletedTask;
+            _stopping = true;
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _stopTcs = tcs;
+            var intent = new Intent()
+                .SetClassName(_context.PackageName!, ServiceClass)
+                .SetAction(ActionStop);
+            try { _context.StartService(intent); } catch { }
+            try
+            {
+                await tcs.Task.WaitAsync(timeout);
+            }
+            catch (TimeoutException) { }
+            catch (System.OperationCanceledException) { }
+            _stopTcs = null;
         }
 
-        public VpnTrafficCounters ReadCounters() => new();
+        private void OnStateBroadcast(int nativeState, string? error)
+        {
+            VpnSessionState state = nativeState switch
+            {
+                1 => VpnSessionState.Connecting,
+                2 => VpnSessionState.Connected,
+                3 or 4 => VpnSessionState.Recovering,
+                5 => VpnSessionState.WaitingForNetwork,
+                0 when _stopping => VpnSessionState.Stopped,
+                0 when !string.IsNullOrWhiteSpace(error) => VpnSessionState.Failed,
+                0 when _connected => VpnSessionState.Stopped,
+                0 => VpnSessionState.Failed,
+                _ => VpnSessionState.Connecting,
+            };
+            if (state == VpnSessionState.Connected)
+            {
+                _connected = true;
+                _startTcs?.TrySetResult(true);
+            }
+            else if (state == VpnSessionState.Failed)
+            {
+                _startTcs?.TrySetException(new InvalidOperationException(error ?? "The VPN connection failed."));
+            }
+            else if (state == VpnSessionState.Stopped)
+            {
+                _startTcs?.TrySetException(new InvalidOperationException(error ?? "The VPN service stopped before connecting."));
+                _stopTcs?.TrySetResult(true);
+            }
+            TunnelStateChanged?.Invoke(state, error);
+        }
+
+        private static long ReadTotalRx()
+        {
+            try { return Math.Max(0, global::Android.Net.TrafficStats.GetRxBytes("tun0")); } catch { return 0; }
+        }
+
+        private static long ReadTotalTx()
+        {
+            try { return Math.Max(0, global::Android.Net.TrafficStats.GetTxBytes("tun0")); } catch { return 0; }
+        }
+
+        public VpnTrafficCounters ReadCounters()
+        {
+            if (!_connected) return new VpnTrafficCounters();
+            var rx = ReadTotalRx();
+            var tx = ReadTotalTx();
+            return new VpnTrafficCounters
+            {
+                BytesDown = Math.Max(0, rx - _rxBase),
+                BytesUp = Math.Max(0, tx - _txBase),
+            };
+        }
+
+        private sealed class StateReceiver(AndroidServiceBridge owner) : BroadcastReceiver
+        {
+            public override void OnReceive(Context? context, Intent? intent)
+            {
+                if (intent == null) return;
+                owner.OnStateBroadcast(intent.GetIntExtra(ExtraState, -1), intent.GetStringExtra(ExtraError));
+            }
+        }
     }
 
     private sealed class AndroidUiDispatcher(Activity activity) : IUiDispatcher

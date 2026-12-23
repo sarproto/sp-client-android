@@ -2,6 +2,7 @@ using System.Text.Json;
 using Sp.Core.Models;
 using Sp.Core.Platform;
 using Sp.Core.Routing;
+using Sp.Core.Toml;
 
 namespace Sp.Platform.Android;
 
@@ -24,10 +25,23 @@ public sealed class AndroidTunnelConfig
     public List<string> DnsUpstreams { get; set; } = [];
     public string VpnMode { get; set; } = "general";
     public List<string> Exclusions { get; set; } = [];
+    public List<string> IncludedRoutes { get; set; } = [];
+    public List<string> ExcludedRoutes { get; set; } = [];
+    public string Toml { get; set; } = "";
 
     public static AndroidTunnelConfig FromRequest(VpnSessionRequest request)
     {
         var compiled = RoutingCompiler.Compile(request.Rules, request.Routing);
+        var settings = request.Settings.Clone();
+        var included = SplitRoutes(settings.TunIncludedRoutes);
+        var excluded = SplitRoutes(settings.TunExcludedRoutes);
+        if (!settings.TunAllowIpv6)
+        {
+            included.RemoveAll(route => route.Contains(':'));
+            excluded.RemoveAll(route => route.Contains(':'));
+        }
+        var engine = ClientConfigWriter.Build(request.Profile, settings, ConnectionMode.Tun, 10809,
+            compiled.VpnMode, compiled.Exclusions);
         return new AndroidTunnelConfig
         {
             ProfileId = request.Profile.Id.ToString(),
@@ -39,15 +53,21 @@ public sealed class AndroidTunnelConfig
             UpstreamProtocol = request.Profile.Endpoint.UpstreamProtocol.ToConfigValue(),
             TlsProfile = request.Profile.Endpoint.TlsProfile.ToConfigValue(),
             AntiDpi = request.Profile.Endpoint.AntiDpi,
-            PostQuantum = request.Settings.PostQuantum,
-            Mtu = request.Settings.TunMtu,
-            AllowIpv6 = request.Settings.TunAllowIpv6,
-            KillSwitch = request.Settings.KillSwitch,
+            PostQuantum = settings.PostQuantum,
+            Mtu = settings.TunMtu,
+            AllowIpv6 = settings.TunAllowIpv6,
+            KillSwitch = settings.KillSwitch,
             DnsUpstreams = [.. request.Profile.Endpoint.DnsUpstreams],
             VpnMode = compiled.VpnMode,
             Exclusions = [.. compiled.Exclusions],
+            IncludedRoutes = included,
+            ExcludedRoutes = excluded,
+            Toml = engine.Toml,
         };
     }
+
+    private static List<string> SplitRoutes(string value) =>
+        value.Split([',', '\n', '\r', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
     public string ToJson() => JsonSerializer.Serialize(this);
 }
