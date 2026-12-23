@@ -76,10 +76,11 @@ jobs:
           SP_E2E_ENDPOINT: ${{ runner.temp }}/endpoint/trusttunnel_endpoint
           SP_E2E_CLIENT: ${{ github.workspace }}/artifacts/e2e-http
         with:
-          api-level: 30
+          api-level: 28
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          cores: 4
           emulator-boot-timeout: 900
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics
