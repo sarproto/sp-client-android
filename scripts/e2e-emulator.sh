@@ -96,15 +96,35 @@ test "${LINK:0:5}" = "tt://"
 echo "Endpoint ready; exported connection link (${#LINK} chars)"
 
 echo "== Preparing emulator =="
-adb_cmd wait-for-device
-for _ in $(seq 1 120); do
-    BOOTED="$(adb_cmd shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-    [ "$BOOTED" = "1" ] && break
+adb_cmd start-server >/dev/null 2>&1 || true
+adb_cmd devices || true
+for i in $(seq 1 60); do
+    STATE="$(timeout 30s $ADB get-state 2>/dev/null | tr -d '\r' || true)"
+    if [ "$STATE" = "device" ]; then
+        echo "adb device online after ${i} checks"
+        break
+    fi
+    echo "waiting for adb device state (got: ${STATE:-none})"
+    sleep 2
+done
+BOOTED=""
+for i in $(seq 1 120); do
+    BOOTED="$(timeout 30s $ADB shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+    if [ "$BOOTED" = "1" ]; then
+        echo "boot_completed=1 after ${i} checks"
+        break
+    fi
     sleep 1
 done
-adb_cmd shell input keyevent 82 >/dev/null 2>&1 || true
+if [ "$BOOTED" != "1" ]; then
+    echo "error: emulator did not report boot_completed=1" >&2
+    exit 1
+fi
+timeout 30s $ADB shell input keyevent 82 >/dev/null 2>&1 || true
 sleep 1
-adb_cmd install -r "$APK" >/dev/null
+echo "installing APK"
+timeout 180s $ADB install -r "$APK" >/dev/null
+echo "APK installed"
 adb_cmd shell pm grant org.sp.ui.android android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 # Pre-grant VPN consent when the image allows it; the script also clicks the dialog if it appears.
 adb_cmd shell appops set org.sp.ui.android ACTIVATE_VPN allow >/dev/null 2>&1 || true
