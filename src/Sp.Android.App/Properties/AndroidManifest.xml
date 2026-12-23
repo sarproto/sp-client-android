@@ -27,6 +27,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="sar" />
+                <data android:scheme="tt" />
             </intent-filter>
         </activity>
 

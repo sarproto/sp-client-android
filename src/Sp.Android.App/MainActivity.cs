@@ -498,7 +498,9 @@ public sealed class MainActivity : Activity
     private void HandleDeepLink(Intent? intent)
     {
         var data = intent?.DataString;
-        if (string.IsNullOrWhiteSpace(data) || !data.StartsWith("sar://", StringComparison.OrdinalIgnoreCase)) return;
+        if (string.IsNullOrWhiteSpace(data) ||
+            !(data.StartsWith("sar://", StringComparison.OrdinalIgnoreCase) ||
+              data.StartsWith("tt://", StringComparison.OrdinalIgnoreCase))) return;
         try
         {
             var result = ProfileImporter.Import(data);
@@ -807,11 +809,13 @@ public sealed class MainActivity : Activity
 
         private static long ReadTotalRx()
         {
+            if (!OperatingSystem.IsAndroidVersionAtLeast(31)) return 0;
             try { return Math.Max(0, global::Android.Net.TrafficStats.GetRxBytes("tun0")); } catch { return 0; }
         }
 
         private static long ReadTotalTx()
         {
+            if (!OperatingSystem.IsAndroidVersionAtLeast(31)) return 0;
             try { return Math.Max(0, global::Android.Net.TrafficStats.GetTxBytes("tun0")); } catch { return 0; }
         }
 
