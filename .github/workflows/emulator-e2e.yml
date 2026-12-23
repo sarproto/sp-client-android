@@ -1,0 +1,78 @@
+name: Android Emulator E2E
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator-e2e:
+    name: Real TrustTunnel traffic through Android VpnService
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout (with shared submodule)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Install .NET Android workload
+        run: dotnet workload install android
+
+      - name: Build debug x86_64 APK
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/e2e-apk
+          dotnet publish src/Sp.Android.App/Sp.Android.App.csproj \
+            -f net10.0-android -c Debug \
+            -p:RuntimeIdentifier=android-x64 \
+            -p:AndroidPackageFormat=apk \
+            -p:AcceptAndroidSDKLicenses=true \
+            -o artifacts/e2e-apk
+
+      - name: Build Linux traffic probe and fetch endpoint
+        run: |
+          set -euo pipefail
+          (cd scripts/e2e-client && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ../../artifacts/e2e-http .)
+          mkdir -p "$RUNNER_TEMP/endpoint"
+          curl --fail --silent --show-error --location --retry 2 \
+            https://github.com/TrustTunnel/TrustTunnel/releases/download/v1.3.1/trusttunnel-v1.3.1-linux-x86_64.tar.gz \
+            -o "$RUNNER_TEMP/endpoint.tar.gz"
+          echo "29fd330eafab37eb8ab668dcbd57aa8f99b46e26b268e5dc9b416a483fadca97  $RUNNER_TEMP/endpoint.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/endpoint.tar.gz" -C "$RUNNER_TEMP/endpoint" --strip-components=1
+          chmod +x "$RUNNER_TEMP/endpoint/trusttunnel_endpoint"
+          sudo ip addr add 203.0.113.10/32 dev lo
+
+      - name: Run emulator and verify real tunneled traffic
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SP_E2E_APK: ${{ github.workspace }}/artifacts/e2e-apk/org.sp.ui.android-Signed.apk
+          SP_E2E_ENDPOINT: ${{ runner.temp }}/endpoint/trusttunnel_endpoint
+          SP_E2E_CLIENT: ${{ github.workspace }}/artifacts/e2e-http
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash scripts/e2e-emulator.sh
