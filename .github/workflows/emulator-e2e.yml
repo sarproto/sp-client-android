@@ -11,9 +11,16 @@ permissions:
 jobs:
   emulator-e2e:
     name: Real TrustTunnel traffic through Android VpnService
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    env:
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
+      - name: Check emulator acceleration support
+        run: |
+          ls -l /dev/kvm || true
+          grep -m1 -E 'vmx|svm' /proc/cpuinfo || true
+
       - name: Checkout (with shared submodule)
         uses: actions/checkout@v4
         with:
@@ -69,10 +76,11 @@ jobs:
           SP_E2E_ENDPOINT: ${{ runner.temp }}/endpoint/trusttunnel_endpoint
           SP_E2E_CLIENT: ${{ github.workspace }}/artifacts/e2e-http
         with:
-          api-level: 35
+          api-level: 30
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          emulator-boot-timeout: 900
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics
           script: bash scripts/e2e-emulator.sh
