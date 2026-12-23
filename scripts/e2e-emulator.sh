@@ -125,11 +125,13 @@ sleep 1
 echo "installing APK"
 timeout 180s $ADB install -r "$APK" >/dev/null
 echo "APK installed"
-adb_cmd shell pm grant org.sp.ui.android android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+echo "granting permissions"
+timeout 30s $ADB shell pm grant org.sp.ui.android android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 # Pre-grant VPN consent when the image allows it; the script also clicks the dialog if it appears.
-adb_cmd shell appops set org.sp.ui.android ACTIVATE_VPN allow >/dev/null 2>&1 || true
-adb_cmd shell am force-stop org.sp.ui.android >/dev/null 2>&1 || true
-adb_cmd shell am start -W -a android.intent.action.VIEW -d "$LINK" org.sp.ui.android >/dev/null
+timeout 30s $ADB shell appops set org.sp.ui.android ACTIVATE_VPN allow >/dev/null 2>&1 || true
+timeout 30s $ADB shell am force-stop org.sp.ui.android >/dev/null 2>&1 || true
+echo "launching deep link"
+timeout 60s $ADB shell "am start -a android.intent.action.VIEW -d '$LINK' org.sp.ui.android" || echo "am start returned $?"
 sleep 3
 
 SIZE="$(adb_cmd shell wm size | tr -d '\r' | awk '/Physical size:/ {print $3}')"
