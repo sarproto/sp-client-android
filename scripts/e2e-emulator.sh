@@ -10,6 +10,10 @@ for path in "$APK" "$ENDPOINT" "$CLIENT"; do
 done
 chmod +x "$ENDPOINT" "$CLIENT"
 
+ADB="${ANDROID_SERIAL:+adb -s $ANDROID_SERIAL}"
+if [ -z "${ADB:-}" ]; then ADB="adb"; fi
+adb_cmd() { timeout "${ADB_TIMEOUT:-20}" $ADB "$@"; }
+
 WORK="$(mktemp -d)"
 ENDPOINT_PID=""
 TARGET_PID=""
@@ -20,6 +24,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
+echo "== Starting endpoint and target =="
 cd "$WORK"
 cat > creds.toml <<'EOF'
 [[client]]
@@ -90,29 +95,27 @@ LINK="$("$ENDPOINT" vpn.toml hosts.toml -c e2e-user -a 10.0.2.2:17443 --format d
 test "${LINK:0:5}" = "tt://"
 echo "Endpoint ready; exported connection link (${#LINK} chars)"
 
-adb wait-for-device
-adb install -r "$APK" >/dev/null
-adb shell pm grant org.sp.ui.android android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
-# Pre-grant VPN consent when the image allows it; the script also clicks the dialog if shown.
-adb shell appops set org.sp.ui.android ACTIVATE_VPN allow >/dev/null 2>&1 || true
-adb shell am force-stop org.sp.ui.android >/dev/null 2>&1 || true
-adb shell am start -W -a android.intent.action.VIEW -d "$LINK" org.sp.ui.android >/dev/null
+echo "== Preparing emulator =="
+adb_cmd wait-for-device
+adb_cmd install -r "$APK" >/dev/null
+adb_cmd shell pm grant org.sp.ui.android android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+# Pre-grant VPN consent when the image allows it; the script also clicks the dialog if it appears.
+adb_cmd shell appops set org.sp.ui.android ACTIVATE_VPN allow >/dev/null 2>&1 || true
+adb_cmd shell am force-stop org.sp.ui.android >/dev/null 2>&1 || true
+adb_cmd shell am start -W -a android.intent.action.VIEW -d "$LINK" org.sp.ui.android >/dev/null
 sleep 3
 
-SIZE="$(adb shell wm size | tr -d '\r' | awk '/Physical size:/ {print $3}')"
+SIZE="$(adb_cmd shell wm size | tr -d '\r' | awk '/Physical size:/ {print $3}')"
 WIDTH="${SIZE%x*}"
 HEIGHT="${SIZE#*x}"
-adb shell input tap "$((WIDTH / 2))" "$((HEIGHT / 2))"
+echo "Emulator screen: ${WIDTH}x${HEIGHT}"
+adb_cmd shell input tap "$((WIDTH / 2))" "$((HEIGHT / 2))"
 
-connected=0
-for _ in $(seq 1 120); do
-    if adb shell ip link show tun0 2>/dev/null | grep -q 'tun0'; then
-        connected=1
-        break
-    fi
-    adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
-    if adb pull /sdcard/window.xml "$WORK/window.xml" >/dev/null 2>&1; then
-        COORDS="$(python3 - "$WORK/window.xml" <<'PY'
+click_dialog() {
+    local xml="$WORK/window.xml" coords
+    timeout 5s $ADB shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || return 1
+    timeout 5s $ADB pull /sdcard/window.xml "$xml" >/dev/null 2>&1 || return 1
+    coords="$(python3 - "$xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 try:
     root = ET.parse(sys.argv[1]).getroot()
@@ -129,32 +132,52 @@ for node in root.iter("node"):
             break
 PY
 )"
-        if [ -n "$COORDS" ]; then
-            # shellcheck disable=SC2086
-            adb shell input tap $COORDS
-            sleep 1
-        fi
+    [ -n "$coords" ] || return 1
+    echo "Clicking system dialog button at $coords"
+    # shellcheck disable=SC2086
+    adb_cmd shell input tap $coords
+    return 0
+}
+
+connected=0
+for attempt in $(seq 1 80); do
+    if adb_cmd shell ip link show tun0 2>/dev/null | grep -q 'tun0'; then
+        connected=1
+        break
+    fi
+    if [ $((attempt % 4)) -eq 1 ]; then
+        click_dialog || true
     fi
     sleep 0.5
 done
 
 if [ "$connected" -ne 1 ]; then
     echo "error: Android VPN tunnel did not come up" >&2
-    adb logcat -d -v time | grep -Ei 'spvpn|trusttunnel|vpn|AndroidRuntime|sp\.ui' | tail -n 120 || true
+    timeout 15s $ADB shell dumpsys window windows 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' || true
+    timeout 20s $ADB logcat -d -v time 2>/dev/null | grep -Ei 'spvpn|trusttunnel|vpn|AndroidRuntime|sp\.ui' | tail -n 120 || true
     echo "--- endpoint log ---" >&2
     cat endpoint.log >&2 || true
     exit 1
 fi
 echo "Android TUN interface is up"
 sleep 2
+adb_cmd shell ip addr show tun0 || true
 
-adb push "$CLIENT" /data/local/tmp/sp-e2e-http >/dev/null
-adb shell chmod 755 /data/local/tmp/sp-e2e-http
-BODY="$(adb shell /data/local/tmp/sp-e2e-http http://203.0.113.10:18080/ 2>&1 | tr -d '\r' || true)"
-echo "Traffic response through VPN: $BODY"
+echo "== Testing real traffic through VPN =="
+adb_cmd push "$CLIENT" /data/local/tmp/sp-e2e-http >/dev/null
+adb_cmd shell chmod 755 /data/local/tmp/sp-e2e-http
+BODY="$(timeout 30s $ADB shell /data/local/tmp/sp-e2e-http http://203.0.113.10:18080/ 2>&1 | tr -d '\r' || true)"
+echo "Traffic response (static probe): $BODY"
+if ! printf '%s' "$BODY" | grep -q 'sp-e2e-target-ok'; then
+    FALLBACK="$(timeout 30s $ADB shell 'toybox wget -O - http://203.0.113.10:18080/ 2>&1 || curl -fsS http://203.0.113.10:18080/ 2>&1' | tr -d '\r' || true)"
+    echo "Traffic response (system fallback): $FALLBACK"
+    if printf '%s' "$FALLBACK" | grep -q 'sp-e2e-target-ok'; then
+        BODY="$FALLBACK"
+    fi
+fi
 if ! printf '%s' "$BODY" | grep -q 'sp-e2e-target-ok'; then
     echo "error: traffic did not pass through the Android VPN tunnel" >&2
-    adb logcat -d -v time | grep -Ei 'spvpn|trusttunnel|vpn|AndroidRuntime|sp\.ui' | tail -n 120 || true
+    timeout 20s $ADB logcat -d -v time 2>/dev/null | grep -Ei 'spvpn|trusttunnel|vpn|AndroidRuntime|sp\.ui' | tail -n 120 || true
     echo "--- endpoint log ---" >&2
     cat endpoint.log >&2 || true
     exit 1
