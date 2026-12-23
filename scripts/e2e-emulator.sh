@@ -97,6 +97,13 @@ echo "Endpoint ready; exported connection link (${#LINK} chars)"
 
 echo "== Preparing emulator =="
 adb_cmd wait-for-device
+for _ in $(seq 1 120); do
+    BOOTED="$(adb_cmd shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+    [ "$BOOTED" = "1" ] && break
+    sleep 1
+done
+adb_cmd shell input keyevent 82 >/dev/null 2>&1 || true
+sleep 1
 adb_cmd install -r "$APK" >/dev/null
 adb_cmd shell pm grant org.sp.ui.android android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 # Pre-grant VPN consent when the image allows it; the script also clicks the dialog if it appears.
