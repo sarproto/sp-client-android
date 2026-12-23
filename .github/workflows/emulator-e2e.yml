@@ -53,6 +53,8 @@ jobs:
             -f net10.0-android -c Debug \
             -p:RuntimeIdentifier=android-x64 \
             -p:AndroidPackageFormat=apk \
+            -p:EmbedAssembliesIntoApk=true \
+            -p:AndroidFastDeploymentType=None \
             -p:AcceptAndroidSDKLicenses=true \
             -o artifacts/e2e-apk
 
