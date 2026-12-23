@@ -12,9 +12,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\shared\src\Spui.Core\Spui.Core.csproj" />
-    <ProjectReference Include="..\..\shared\src\Spui.AppLogic\Spui.AppLogic.csproj" />
-    <ProjectReference Include="..\..\shared\src\Spui.Presentation\Spui.Presentation.csproj" />
-    <ProjectReference Include="..\..\src\Spui.Platform.Android\Spui.Platform.Android.csproj" />
+    <ProjectReference Include="..\..\shared\src\Sp.Core\Sp.Core.csproj" />
+    <ProjectReference Include="..\..\shared\src\Sp.AppLogic\Sp.AppLogic.csproj" />
+    <ProjectReference Include="..\..\shared\src\Sp.Presentation\Sp.Presentation.csproj" />
+    <ProjectReference Include="..\..\src\Sp.Platform.Android\Sp.Platform.Android.csproj" />
   </ItemGroup>
 </Project>

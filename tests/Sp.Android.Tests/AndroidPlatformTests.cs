@@ -1,9 +1,9 @@
-using Spui.Core.Models;
-using Spui.Core.Platform;
-using Spui.Platform.Android;
+using Sp.Core.Models;
+using Sp.Core.Platform;
+using Sp.Platform.Android;
 using Xunit;
 
-namespace Spui.Android.Tests;
+namespace Sp.Android.Tests;
 
 public class AndroidPlatformTests
 {

@@ -8,24 +8,24 @@ using Android.OS;
 using Android.Views;
 using Android.Views.Animations;
 using Android.Widget;
-using Spui.AppLogic;
-using Spui.Core.Models;
-using Spui.Core.Platform;
-using Spui.Core.State;
-using Spui.Core.Toml;
-using Spui.Core.Utils;
-using Spui.Platform.Android;
-using Spui.Presentation;
-using Spui.Presentation.Services;
-using Spui.Presentation.ViewModels;
+using Sp.AppLogic;
+using Sp.Core.Models;
+using Sp.Core.Platform;
+using Sp.Core.State;
+using Sp.Core.Toml;
+using Sp.Core.Utils;
+using Sp.Platform.Android;
+using Sp.Presentation;
+using Sp.Presentation.Services;
+using Sp.Presentation.ViewModels;
 
-namespace Spui.Android.App;
+namespace Sp.Android.App;
 
 /// <summary>
 /// Ultra-minimal, icon-first native Android UI with a 60fps custom Canvas KineticOrbView,
 /// floating icon-only bottom dock, zero dividers, and smooth spring animations.
 /// </summary>
-[global::Android.Runtime.Register("org.spui.ui.android.MainActivity")]
+[global::Android.Runtime.Register("org.sp.ui.android.MainActivity")]
 public sealed class MainActivity : Activity
 {
     private const int VpnPermissionRequestCode = 4001;
@@ -697,14 +697,14 @@ public sealed class MainActivity : Activity
         public AndroidServiceBridge(Context context)
         {
             _context = context;
-            SpuiVpnService.StateChanged += (s, err) => TunnelStateChanged?.Invoke(s, err);
+            SpVpnService.StateChanged += (s, err) => TunnelStateChanged?.Invoke(s, err);
         }
 
         public Task StartTunnelAsync(AndroidTunnelConfig config, CancellationToken cancellationToken)
         {
-            var intent = new Intent(_context, typeof(SpuiVpnService))
-                .SetAction(SpuiVpnService.ActionStart)
-                .PutExtra(SpuiVpnService.ExtraConfigJson, config.ToJson());
+            var intent = new Intent(_context, typeof(SpVpnService))
+                .SetAction(SpVpnService.ActionStart)
+                .PutExtra(SpVpnService.ExtraConfigJson, config.ToJson());
             if (OperatingSystem.IsAndroidVersionAtLeast(26))
                 _context.StartForegroundService(intent);
             else
@@ -714,8 +714,8 @@ public sealed class MainActivity : Activity
 
         public Task StopTunnelAsync(TimeSpan timeout)
         {
-            var intent = new Intent(_context, typeof(SpuiVpnService))
-                .SetAction(SpuiVpnService.ActionStop);
+            var intent = new Intent(_context, typeof(SpVpnService))
+                .SetAction(SpVpnService.ActionStop);
             _context.StartService(intent);
             return Task.CompletedTask;
         }
@@ -746,7 +746,7 @@ public sealed class MainActivity : Activity
         public Task SetTextAsync(string text)
         {
             var cm = (ClipboardManager?)context.GetSystemService(ClipboardService);
-            if (cm != null) cm.PrimaryClip = ClipData.NewPlainText("Spui", text);
+            if (cm != null) cm.PrimaryClip = ClipData.NewPlainText("Sp", text);
             return Task.CompletedTask;
         }
     }
