@@ -120,6 +120,16 @@ if [ "$BOOTED" != "1" ]; then
     echo "error: emulator did not report boot_completed=1" >&2
     exit 1
 fi
+echo "switching adbd to root for interface inspection"
+timeout 30s $ADB root 2>&1 || true
+for i in $(seq 1 60); do
+    STATE="$(timeout 10s $ADB get-state 2>/dev/null | tr -d '\r' || true)"
+    if [ "$STATE" = "device" ]; then
+        echo "adbd reconnected after root restart (${i} checks)"
+        break
+    fi
+    sleep 1
+done
 timeout 30s $ADB shell input keyevent 82 >/dev/null 2>&1 || true
 sleep 1
 echo "installing APK"
@@ -185,6 +195,7 @@ done
 
 if [ "$connected" -ne 1 ]; then
     echo "error: Android VPN tunnel did not come up" >&2
+    timeout 15s $ADB shell 'ip link show tun0; ip addr show tun0; ip link' 2>&1 | head -n 40 || true
     timeout 15s $ADB shell dumpsys window windows 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' || true
     timeout 20s $ADB logcat -d -v time 2>/dev/null | grep -Ei 'spvpn|trusttunnel|vpn|AndroidRuntime|sp\.ui' | tail -n 120 || true
     echo "--- endpoint log ---" >&2
