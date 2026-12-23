@@ -13,13 +13,13 @@ jobs:
     name: Real TrustTunnel traffic through Android VpnService
     runs-on: ubuntu-22.04
     timeout-minutes: 50
-    env:
-      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
-      - name: Check emulator acceleration support
+      - name: Enable KVM acceleration
         run: |
           ls -l /dev/kvm || true
           grep -m1 -E 'vmx|svm' /proc/cpuinfo || true
+          sudo chmod 666 /dev/kvm
+          ls -l /dev/kvm
 
       - name: Checkout (with shared submodule)
         uses: actions/checkout@v4
@@ -75,6 +75,7 @@ jobs:
           SP_E2E_APK: ${{ github.workspace }}/artifacts/e2e-apk/org.sp.ui.android-Signed.apk
           SP_E2E_ENDPOINT: ${{ runner.temp }}/endpoint/trusttunnel_endpoint
           SP_E2E_CLIENT: ${{ github.workspace }}/artifacts/e2e-http
+          ADB_TIMEOUT: "120"
         with:
           api-level: 28
           target: google_apis
@@ -82,6 +83,7 @@ jobs:
           profile: pixel_6
           cores: 4
           emulator-boot-timeout: 900
+          disable-linux-hw-accel: false
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics
           script: bash scripts/e2e-emulator.sh
