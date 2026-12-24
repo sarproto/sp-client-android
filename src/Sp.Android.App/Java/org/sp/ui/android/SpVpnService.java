@@ -6,13 +6,11 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
+import android.content.pm.ServiceInfo;
 import android.net.ConnectivityManager;
 import android.net.Network;
-import android.net.NetworkCapabilities;
 import android.net.VpnService;
 import android.os.Build;
-import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 
 import com.adguard.trusttunnel.VpnClient;
@@ -35,9 +33,9 @@ import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 
 /**
- * Real Android VpnService backed by the official TrustTunnel native engine.
- * It creates the TUN interface, hands its file descriptor to libtrusttunnel_android.so,
- * protects the engine sockets and reports native connection states to the .NET UI.
+ * Android VpnService backed by the upstream TrustTunnel native engine.
+ * Creates the TUN interface, hands its file descriptor to libtrusttunnel_android.so,
+ * protects engine sockets and reports native connection states to the .NET UI.
  */
 public final class SpVpnService extends VpnService {
     public static final String ACTION_START = "org.sp.ui.android.action.START";
@@ -52,7 +50,6 @@ public final class SpVpnService extends VpnService {
     private static final String CHANNEL_ID = "sp_vpn";
     private static final int NOTIFICATION_ID = 1001;
 
-    // Native VpnState codes.
     private static final int STATE_DISCONNECTED = 0;
     private static final int STATE_CONNECTED = 2;
 
@@ -70,30 +67,64 @@ public final class SpVpnService extends VpnService {
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent != null ? intent.getAction() : null;
         if (ACTION_STOP.equals(action)) {
+            clearPersistedConfig();
             requestStop();
             return START_NOT_STICKY;
         }
+
+        // Satisfy Android 12+ foreground-service deadline before inspecting config / Always-On restarts.
+        ensureNotificationChannel();
+        startForegroundCompat(buildNotification("Connecting..."));
 
         String config = intent != null ? intent.getStringExtra(EXTRA_CONFIG_JSON) : null;
         if (config == null || config.isEmpty()) {
             config = getSharedPreferences(PREFS, MODE_PRIVATE).getString(PREF_CONFIG, null);
         }
         if (config == null || config.isEmpty()) {
+            stopForegroundCompat();
             stopSelf();
             return START_NOT_STICKY;
         }
 
         final String startConfig = config;
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(PREF_CONFIG, startConfig).apply();
-        ensureNotificationChannel();
-        startForeground(NOTIFICATION_ID, buildNotification("Connecting..."));
+        persistSanitizedConfig(startConfig);
         executor.execute(new Runnable() {
             @Override
             public void run() {
                 startTunnel(startConfig);
             }
         });
-        return START_NOT_STICKY;
+        return START_STICKY;
+    }
+
+    private void startForegroundCompat(Notification notification) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else {
+            startForeground(NOTIFICATION_ID, notification);
+        }
+    }
+
+    private void stopForegroundCompat() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+        } else {
+            stopForeground(true);
+        }
+    }
+
+    private void persistSanitizedConfig(String configJson) {
+        try {
+            JSONObject obj = new JSONObject(configJson);
+            obj.remove("Password");
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(PREF_CONFIG, obj.toString()).apply();
+        } catch (Exception ignored) {
+            clearPersistedConfig();
+        }
+    }
+
+    private void clearPersistedConfig() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(PREF_CONFIG).apply();
     }
 
     private void startTunnel(String configJson) {
@@ -110,12 +141,14 @@ public final class SpVpnService extends VpnService {
             }
             int mtu = cfg.optInt("Mtu", 1350);
             if (mtu < 576) mtu = 1350;
+            boolean allowIpv6 = cfg.optBoolean("AllowIpv6", true);
+            boolean killSwitch = cfg.optBoolean("KillSwitch", false);
             String[] included = jsonArray(cfg.optJSONArray("IncludedRoutes"));
             String[] excluded = jsonArray(cfg.optJSONArray("ExcludedRoutes"));
             String[] dns = jsonArray(cfg.optJSONArray("DnsUpstreams"));
 
             certificateVerifier = new CertificateVerifier();
-            tunInterface = createTunInterface(mtu, included, excluded, dns);
+            tunInterface = createTunInterface(mtu, allowIpv6, killSwitch, included, excluded, dns);
             if (tunInterface == null) {
                 throw new IllegalStateException("VPN permission was not granted or TUN setup failed");
             }
@@ -138,12 +171,13 @@ public final class SpVpnService extends VpnService {
 
                 @Override
                 public void onConnectionInfo(String info) {
-                    // Query log is optional; state and DNS traffic are handled natively.
                 }
             });
 
             registerNetworkCallback();
-            if (!client.start(tunInterface, false)) {
+            ParcelFileDescriptor tun = tunInterface;
+            tunInterface = null;
+            if (!client.start(tun, false)) {
                 throw new IllegalStateException("The VPN engine failed to start");
             }
             started = true;
@@ -152,23 +186,34 @@ public final class SpVpnService extends VpnService {
         }
     }
 
-    private ParcelFileDescriptor createTunInterface(int mtu, String[] includedRoutes, String[] excludedRoutes, String[] dnsUpstreams)
-            throws Exception {
+    private ParcelFileDescriptor createTunInterface(
+            int mtu,
+            boolean allowIpv6,
+            boolean killSwitch,
+            String[] includedRoutes,
+            String[] excludedRoutes,
+            String[] dnsUpstreams) throws Exception {
         Builder builder = new Builder()
                 .setSession("Sp")
                 .setMtu(mtu)
-                .addAddress("172.20.2.13", 32)
-                .addAddress("fdfd:29::2", 64)
-                .addDisallowedApplication(getPackageName());
+                .addAddress("172.20.2.13", 32);
+
+        if (allowIpv6) {
+            builder.addAddress("fdfd:29::2", 64);
+        }
+        if (killSwitch && Build.VERSION.SDK_INT >= 29) {
+            builder.setMetered(false);
+        }
 
         if (dnsUpstreams.length > 0) {
-            // The engine intercepts DNS packets and forwards them to private DNS upstreams.
             builder.addDnsServer("198.18.53.53");
         } else {
-            builder.addDnsServer("46.243.231.30");
-            builder.addDnsServer("46.243.231.31");
-            builder.addDnsServer("2a10:50c0::2:ff");
-            builder.addDnsServer("2a10:50c0::1:ff");
+            builder.addDnsServer("1.1.1.1");
+            builder.addDnsServer("1.0.0.1");
+            if (allowIpv6) {
+                builder.addDnsServer("2606:4700:4700::1111");
+                builder.addDnsServer("2606:4700:4700::1001");
+            }
         }
 
         String[] effectiveExcluded = new String[excludedRoutes.length + 2];
@@ -181,6 +226,7 @@ public final class SpVpnService extends VpnService {
             throw new IllegalStateException("Failed to compile TUN routes");
         }
         for (String route : routes) {
+            if (!allowIpv6 && route.indexOf(':') >= 0) continue;
             String[] parts = route.split("/", 2);
             if (parts.length != 2) {
                 throw new IllegalStateException("Invalid route: " + route);
@@ -244,7 +290,7 @@ public final class SpVpnService extends VpnService {
                     @Override
                     public void run() {
                         stopClient(false);
-                        stopForeground(true);
+                        stopForegroundCompat();
                         stopSelf();
                     }
                 });
@@ -258,7 +304,7 @@ public final class SpVpnService extends VpnService {
         broadcastState(STATE_DISCONNECTED, message != null ? message : "VPN failed to start");
         stopClient(false);
         stopping = true;
-        stopForeground(true);
+        stopForegroundCompat();
         stopSelf();
     }
 
@@ -268,7 +314,7 @@ public final class SpVpnService extends VpnService {
             @Override
             public void run() {
                 stopClient(true);
-                stopForeground(true);
+                stopForegroundCompat();
                 stopSelf();
             }
         });
@@ -311,6 +357,7 @@ public final class SpVpnService extends VpnService {
 
     @Override
     public void onRevoke() {
+        clearPersistedConfig();
         requestStop();
     }
 
@@ -318,7 +365,7 @@ public final class SpVpnService extends VpnService {
     public void onDestroy() {
         stopping = true;
         stopClient(false);
-        stopForeground(true);
+        stopForegroundCompat();
         executor.shutdownNow();
         super.onDestroy();
     }
@@ -327,15 +374,18 @@ public final class SpVpnService extends VpnService {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
-        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Sp Protection", NotificationManager.IMPORTANCE_LOW);
+        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "SarProto Protection", NotificationManager.IMPORTANCE_LOW);
         channel.setDescription("Shows whether the VPN tunnel is running");
         manager.createNotificationChannel(channel);
     }
 
     private Notification buildNotification(String text) {
         Intent openIntent = getPackageManager().getLaunchIntentForPackage(getPackageName());
-        PendingIntent openPending = PendingIntent.getActivity(this, 0, openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent openPending = null;
+        if (openIntent != null) {
+            openPending = PendingIntent.getActivity(this, 0, openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        }
         Intent stopIntent = new Intent(this, SpVpnService.class).setAction(ACTION_STOP);
         PendingIntent stopPending = PendingIntent.getService(this, 1, stopIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -346,14 +396,20 @@ public final class SpVpnService extends VpnService {
         } else {
             builder = new Notification.Builder(this);
         }
-        return builder
-                .setContentTitle("Sp")
+        int smallIcon = getResources().getIdentifier("ic_vpn_notification", "drawable", getPackageName());
+        if (smallIcon == 0) {
+            smallIcon = android.R.drawable.ic_lock_lock;
+        }
+        builder
+                .setContentTitle("SarProto")
                 .setContentText(text)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(smallIcon)
                 .setOngoing(true)
-                .setContentIntent(openPending)
-                .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Turn Off", stopPending).build())
-                .build();
+                .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Turn Off", stopPending).build());
+        if (openPending != null) {
+            builder.setContentIntent(openPending);
+        }
+        return builder.build();
     }
 
     private void updateNotification(String text) {

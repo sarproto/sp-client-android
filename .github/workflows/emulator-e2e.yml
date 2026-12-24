@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: emulator-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   emulator-e2e:
     name: Real TrustTunnel traffic through Android VpnService
@@ -16,7 +20,12 @@ jobs:
     steps:
       - name: Enable KVM acceleration
         run: |
-          ls -l /dev/kvm || true
+          set -euo pipefail
+          if [ ! -e /dev/kvm ]; then
+            echo "error: /dev/kvm is not available on this runner" >&2
+            exit 1
+          fi
+          ls -l /dev/kvm
           grep -m1 -E 'vmx|svm' /proc/cpuinfo || true
           sudo chmod 666 /dev/kvm
           ls -l /dev/kvm

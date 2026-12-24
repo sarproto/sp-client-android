@@ -1,13 +1,19 @@
+using Android;
 using Android.Animation;
 using Android.App;
 using Android.Content;
+using Android.Content.PM;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.Net;
 using Android.OS;
+using Android.Security.Keystore;
 using Android.Views;
 using Android.Views.Animations;
 using Android.Widget;
+using Java.Security;
+using Javax.Crypto;
+using Javax.Crypto.Spec;
 using Sp.AppLogic;
 using Sp.Core.Models;
 using Sp.Core.Platform;
@@ -22,38 +28,62 @@ using Sp.Presentation.ViewModels;
 namespace Sp.Android.App;
 
 /// <summary>
-/// Ultra-minimal, icon-first native Android UI with a 60fps custom Canvas KineticOrbView,
-/// floating icon-only bottom dock, zero dividers, and smooth spring animations.
+/// Minimal, icon-first native Android UI with a 60fps custom Canvas KineticOrbView,
+/// persistent floating bottom dock, Android Keystore encryption, and TalkBack support.
 /// </summary>
 [global::Android.Runtime.Register("org.sp.ui.android.MainActivity")]
 public sealed class MainActivity : Activity
 {
     private const int VpnPermissionRequestCode = 4001;
+    private const int NotificationsPermissionRequestCode = 4002;
 
     private MainViewModel _main = null!;
-    private TextView _serverNameView = null!;
-    private TextView _statusTitleView = null!;
-    private TextView _statusHintView = null!;
-    private View _serverCapsule = null!;
-    private KineticOrbView _orb = null!;
-    private Button _pasteButton = null!;
+    private AndroidServiceBridge _bridge = null!;
+    private TextView? _serverNameView;
+    private TextView? _statusTitleView;
+    private TextView? _statusHintView;
+    private View? _serverCapsule;
+    private KineticOrbView? _orb;
+    private Button? _pasteButton;
     private FrameLayout _contentContainer = null!;
+    private readonly Dictionary<string, Button> _dockButtons = new();
     private string _activeTab = "home";
     private bool _dark = true;
+    private LinearLayout _dockBar = null!;
+    private FrameLayout _root = null!;
+
+    private int Dp(int dp) => (int)Math.Round(dp * (Resources?.DisplayMetrics?.Density ?? 1f));
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
         InitViewModel();
         BuildUi();
+        RequestNotificationsIfNeeded();
         HandleDeepLink(Intent);
-        RefreshUi();
+        RefreshHomeUi();
     }
 
     protected override void OnNewIntent(Intent? intent)
     {
         base.OnNewIntent(intent);
+        Intent = intent;
         HandleDeepLink(intent);
+    }
+
+    protected override void OnDestroy()
+    {
+        try { _orb?.StopLoop(); } catch { /* ignore */ }
+        try { _bridge?.Dispose(); } catch { /* ignore */ }
+        try { _main?.Dispose(); } catch { /* ignore */ }
+        base.OnDestroy();
+    }
+
+    private void RequestNotificationsIfNeeded()
+    {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(33)) return;
+        if (CheckSelfPermission(Manifest.Permission.PostNotifications) != global::Android.Content.PM.Permission.Granted)
+            RequestPermissions([Manifest.Permission.PostNotifications], NotificationsPermissionRequestCode);
     }
 
     private void InitViewModel()
@@ -62,9 +92,10 @@ public sealed class MainActivity : Activity
         paths.EnsureRoot();
         AppLog.Configure(paths);
 
-        var state = new AppState(paths, new AndroidSecretProtector());
-        var bridge = new AndroidServiceBridge(this);
-        var backend = new AndroidVpnBackend(bridge);
+        var keystore = new AndroidKeystoreBridge(this);
+        var state = new AppState(paths, new AndroidSecretProtector(keystore));
+        _bridge = new AndroidServiceBridge(this);
+        var backend = new AndroidVpnBackend(_bridge);
         var dispatcher = new AndroidUiDispatcher(this);
         var connection = new ConnectionController(state, backend, paths,
             new UnsupportedSystemProxy(), new AndroidPrivilegeService(), new NetworkProbe(), dispatcher);
@@ -88,75 +119,122 @@ public sealed class MainActivity : Activity
         };
         _main = new MainViewModel(services);
         _dark = _main.Settings.ThemeIndex != (int)AppTheme.Light;
-        _main.Dashboard.PropertyChanged += (_, _) => RunOnUiThread(RefreshUi);
+
+        _main.Dashboard.PropertyChanged += (_, _) => RunOnUiThread(() =>
+        {
+            if (_activeTab == "home") RefreshHomeUi();
+        });
+        _main.Servers.Items.CollectionChanged += (_, _) => RunOnUiThread(() =>
+        {
+            if (_activeTab == "servers") RenderServersTab();
+        });
+        _main.Routing.Rules.CollectionChanged += (_, _) => RunOnUiThread(() =>
+        {
+            if (_activeTab == "routing") RenderRoutingTab();
+        });
+        _main.Logs.Entries.CollectionChanged += (_, _) => RunOnUiThread(() =>
+        {
+            if (_activeTab == "logs") RenderLogsTab();
+        });
     }
 
     private void BuildUi()
     {
-        var root = new FrameLayout(this);
-        root.SetBackgroundColor(Color.ParseColor(_dark ? "#080C15" : "#EEF3FB"));
+        _root = new FrameLayout(this);
+        _root.SetFitsSystemWindows(true);
+        _root.SetBackgroundColor(Color.ParseColor(_dark ? UiContract.Palette.Background : UiContract.Palette.BackgroundLight));
 
         _contentContainer = new FrameLayout(this);
-        root.AddView(_contentContainer, new FrameLayout.LayoutParams(
+        _root.AddView(_contentContainer, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
 
-        var dock = BuildFloatingIconDock();
+        _dockBar = BuildFloatingIconDock();
         var dockParams = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent,
             GravityFlags.Bottom | GravityFlags.CenterHorizontal)
         {
-            BottomMargin = 54,
+            BottomMargin = Dp(20),
         };
-        root.AddView(dock, dockParams);
+        _root.AddView(_dockBar, dockParams);
 
-        SetContentView(root);
-        RenderHomeTab();
+        SetContentView(_root);
+        SelectTab(_activeTab);
     }
 
-    private View BuildFloatingIconDock()
+    private LinearLayout BuildFloatingIconDock()
     {
+        _dockButtons.Clear();
         var bar = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        bar.SetPadding(24, 14, 24, 14);
-        var bg = new GradientDrawable();
-        bg.SetColor(Color.ParseColor(_dark ? "#CC141E33" : "#D9FFFFFF"));
-        bg.SetCornerRadius(80);
-        bar.Background = bg;
+        bar.SetPadding(Dp(10), Dp(6), Dp(10), Dp(6));
+        ApplyDockBackground(bar);
 
-        bar.AddView(MakeDockIcon("⌂", "home"));
-        bar.AddView(MakeDockIcon("◉", "servers"));
-        bar.AddView(MakeDockIcon("⇄", "routing"));
-        bar.AddView(MakeDockIcon("☰", "logs"));
-        bar.AddView(MakeDockIcon("⚙", "settings"));
+        bar.AddView(MakeDockIcon("⌂", "home", UiContract.GetSection("dashboard").Title));
+        bar.AddView(MakeDockIcon("◉", "servers", UiContract.GetSection("servers").Title));
+        bar.AddView(MakeDockIcon("⇄", "routing", UiContract.GetSection("routing").Title));
+        bar.AddView(MakeDockIcon("☰", "logs", UiContract.GetSection("logs").Title));
+        bar.AddView(MakeDockIcon("⚙", "settings", UiContract.GetSection("settings").Title));
         return bar;
     }
 
-    private Button MakeDockIcon(string glyph, string key)
+    private void ApplyDockBackground(LinearLayout bar)
     {
-        var active = _activeTab == key;
+        var bg = new GradientDrawable();
+        bg.SetColor(Color.ParseColor(_dark ? "#CC141E33" : "#E6FFFFFF"));
+        bg.SetCornerRadius(Dp(32));
+        bar.Background = bg;
+    }
+
+    private Button MakeDockIcon(string glyph, string key, string label)
+    {
         var btn = new Button(this)
         {
             Text = glyph,
-            TextSize = 20f,
+            TextSize = 19f,
+            ContentDescription = label,
         };
         btn.SetAllCaps(false);
-        var bg = new GradientDrawable();
-        bg.SetColor(active ? Color.ParseColor("#5B8DEF") : Color.Transparent);
-        bg.SetCornerRadius(44);
-        btn.Background = bg;
-        btn.SetTextColor(active ? Color.White : Color.ParseColor("#7688A6"));
-        btn.Click += (_, _) =>
-        {
-            _activeTab = key;
-            BuildUi();
-            if (key == "home") RenderHomeTab();
-            else if (key == "servers") RenderServersTab();
-            else if (key == "routing") RenderRoutingTab();
-            else if (key == "logs") RenderLogsTab();
-            else RenderSettingsTab();
-        };
-        var lp = new LinearLayout.LayoutParams(96, 92) { LeftMargin = 6, RightMargin = 6 };
+        btn.Click += (_, _) => SelectTab(key);
+        var lp = new LinearLayout.LayoutParams(Dp(48), Dp(44)) { LeftMargin = Dp(3), RightMargin = Dp(3) };
         btn.LayoutParameters = lp;
+        _dockButtons[key] = btn;
         return btn;
+    }
+
+    private void UpdateDockStyles()
+    {
+        _root.SetBackgroundColor(Color.ParseColor(_dark ? UiContract.Palette.Background : UiContract.Palette.BackgroundLight));
+        ApplyDockBackground(_dockBar);
+        foreach (var (key, btn) in _dockButtons)
+        {
+            var active = _activeTab == key;
+            var bg = new GradientDrawable();
+            bg.SetColor(active ? Color.ParseColor(UiContract.Palette.Accent) : Color.Transparent);
+            bg.SetCornerRadius(Dp(22));
+            btn.Background = bg;
+            btn.SetTextColor(active ? Color.White : Color.ParseColor(UiContract.Palette.TextMuted));
+        }
+    }
+
+    private void SelectTab(string key)
+    {
+        _activeTab = key;
+        _orb?.StopLoop();
+        _orb = null;
+        _serverNameView = null;
+        _statusTitleView = null;
+        _statusHintView = null;
+        _serverCapsule = null;
+        _pasteButton = null;
+
+        UpdateDockStyles();
+        switch (key)
+        {
+            case "servers": RenderServersTab(); break;
+            case "routing": RenderRoutingTab(); break;
+            case "logs": RenderLogsTab(); break;
+            case "settings": RenderSettingsTab(); break;
+            default: RenderHomeTab(); break;
+        }
     }
 
     private void RenderHomeTab()
@@ -164,12 +242,11 @@ public sealed class MainActivity : Activity
         _contentContainer.RemoveAllViews();
         var stage = new FrameLayout(this);
 
-        // Top floating server pill (no redundant labels)
         var capsule = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        capsule.SetPadding(36, 20, 36, 20);
+        capsule.SetPadding(Dp(16), Dp(9), Dp(16), Dp(9));
         var chipBg = new GradientDrawable();
-        chipBg.SetColor(Color.ParseColor(_dark ? "#AA141E33" : "#D9FFFFFF"));
-        chipBg.SetCornerRadius(60);
+        chipBg.SetColor(Color.ParseColor(_dark ? "#AA141E33" : "#E6FFFFFF"));
+        chipBg.SetCornerRadius(Dp(24));
         capsule.Background = chipBg;
 
         _serverNameView = new TextView(this)
@@ -177,53 +254,65 @@ public sealed class MainActivity : Activity
             Text = _main.Dashboard.CurrentName,
             TextSize = 15f,
             Gravity = GravityFlags.Center,
+            ContentDescription = "Select server",
         };
-        _serverNameView.SetTextColor(Color.ParseColor(_dark ? "#F4F7FC" : "#0E192D"));
+        _serverNameView.SetTextColor(Color.ParseColor(_dark ? UiContract.Palette.TextPrimary : UiContract.Palette.TextPrimaryLight));
         capsule.AddView(_serverNameView);
-        capsule.Click += (_, _) => { _activeTab = "servers"; BuildUi(); RenderServersTab(); };
+        capsule.Click += (_, _) => SelectTab("servers");
         _serverCapsule = capsule;
 
         var capParams = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent,
             GravityFlags.Top | GravityFlags.CenterHorizontal)
         {
-            TopMargin = 110,
+            TopMargin = Dp(40),
         };
         stage.AddView(capsule, capParams);
 
-        // Center 60fps KineticOrbView + concise status text
-        var centerCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        centerCol.SetGravity(GravityFlags.CenterHorizontal);
-        _orb = new KineticOrbView(this);
+        // Keep orb dead center on screen so E2E tap at (WIDTH/2, HEIGHT/2) always hits it reliably.
+        var orbSize = Dp(260);
+        _orb = new KineticOrbView(this)
+        {
+            ContentDescription = _main.Dashboard.FriendlyConnectLabel,
+        };
         _orb.Click += (_, _) => OnToggleClicked();
-        centerCol.AddView(_orb, new LinearLayout.LayoutParams(760, 760));
+        stage.AddView(_orb, new FrameLayout.LayoutParams(orbSize, orbSize, GravityFlags.Center));
+
+        var bottomStatus = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        bottomStatus.SetGravity(GravityFlags.CenterHorizontal);
 
         _statusTitleView = new TextView(this) { TextSize = 22f, Gravity = GravityFlags.Center };
         _statusTitleView.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
-        centerCol.AddView(_statusTitleView);
+        bottomStatus.AddView(_statusTitleView);
 
         _statusHintView = new TextView(this) { TextSize = 13f, Gravity = GravityFlags.Center };
-        _statusHintView.SetTextColor(Color.ParseColor("#7688A6"));
-        _statusHintView.SetPadding(48, 8, 48, 0);
-        centerCol.AddView(_statusHintView);
+        _statusHintView.SetTextColor(Color.ParseColor(UiContract.Palette.TextMuted));
+        _statusHintView.SetPadding(Dp(24), Dp(6), Dp(24), 0);
+        bottomStatus.AddView(_statusHintView);
 
         _pasteButton = new Button(this) { Text = UiContract.Texts.PasteLink, TextSize = 15f };
         _pasteButton.SetAllCaps(false);
-        _pasteButton.SetPadding(48, 0, 48, 0);
+        _pasteButton.SetPadding(Dp(24), 0, Dp(24), 0);
         var pasteBg = new GradientDrawable();
         pasteBg.SetColor(Color.ParseColor(UiContract.Palette.Accent));
-        pasteBg.SetCornerRadius(44);
+        pasteBg.SetCornerRadius(Dp(22));
         _pasteButton.Background = pasteBg;
         _pasteButton.SetTextColor(Color.White);
         _pasteButton.Click += (_, _) => _main.Servers.ImportClipboardCommand.Execute(null);
-        centerCol.AddView(_pasteButton, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WrapContent, 104) { TopMargin = 28 });
+        bottomStatus.AddView(_pasteButton, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WrapContent, Dp(46)) { TopMargin = Dp(14) });
 
-        stage.AddView(centerCol, new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Center));
+        var statusParams = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent,
+            GravityFlags.Bottom | GravityFlags.CenterHorizontal)
+        {
+            BottomMargin = Dp(96),
+        };
+        stage.AddView(bottomStatus, statusParams);
 
-        _contentContainer.AddView(stage);
-        RefreshUi();
+        _contentContainer.AddView(stage, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        RefreshHomeUi();
     }
 
     private void RenderServersTab()
@@ -231,22 +320,22 @@ public sealed class MainActivity : Activity
         _contentContainer.RemoveAllViews();
         var scroll = new ScrollView(this);
         var list = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        list.SetPadding(48, 120, 48, 220);
+        list.SetPadding(Dp(20), Dp(44), Dp(20), Dp(96));
 
         var pasteBtn = new Button(this) { Text = UiContract.Texts.PasteLink, TextSize = 15f };
         pasteBtn.SetAllCaps(false);
-        pasteBtn.SetPadding(48, 0, 48, 0);
+        pasteBtn.SetPadding(Dp(24), 0, Dp(24), 0);
         var pbg = new GradientDrawable();
-        pbg.SetColor(Color.ParseColor("#5B8DEF"));
-        pbg.SetCornerRadius(60);
+        pbg.SetColor(Color.ParseColor(UiContract.Palette.Accent));
+        pbg.SetCornerRadius(Dp(24));
         pasteBtn.Background = pbg;
         pasteBtn.SetTextColor(Color.White);
         pasteBtn.Click += (_, _) => _main.Servers.ImportClipboardCommand.Execute(null);
         list.AddView(pasteBtn, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WrapContent, 110)
+            ViewGroup.LayoutParams.WrapContent, Dp(46))
         {
             Gravity = GravityFlags.CenterHorizontal,
-            BottomMargin = 36,
+            BottomMargin = Dp(16),
         });
 
         if (_main.Servers.IsEmpty)
@@ -257,8 +346,8 @@ public sealed class MainActivity : Activity
                 TextSize = 15f,
                 Gravity = GravityFlags.Center,
             };
-            empty.SetTextColor(Color.ParseColor("#7688A6"));
-            empty.SetPadding(0, 64, 0, 0);
+            empty.SetTextColor(Color.ParseColor(UiContract.Palette.TextMuted));
+            empty.SetPadding(0, Dp(28), 0, 0);
             list.AddView(empty);
         }
 
@@ -271,16 +360,26 @@ public sealed class MainActivity : Activity
                 TextSize = 15f,
             };
             card.SetAllCaps(false);
-            card.SetPadding(42, 32, 42, 32);
-            card.SetTextColor(Color.ParseColor(_dark ? "#F4F7FC" : "#0E192D"));
+            card.SetPadding(Dp(18), Dp(14), Dp(18), Dp(14));
+            card.SetTextColor(Color.ParseColor(_dark ? UiContract.Palette.TextPrimary : UiContract.Palette.TextPrimaryLight));
             var cbg = new GradientDrawable();
             cbg.SetColor(Color.ParseColor(item.IsConnected ? "#10332C" : item.IsActive ? "#1B2E52" : (_dark ? "#AA141E33" : "#FFFFFF")));
-            cbg.SetCornerRadius(40);
+            cbg.SetCornerRadius(Dp(16));
             card.Background = cbg;
             var captured = item;
-            card.Click += (_, _) => { _main.Servers.Select(captured); _activeTab = "home"; BuildUi(); RenderHomeTab(); };
+            card.Click += (_, _) => { _main.Servers.Select(captured); SelectTab("home"); };
+            card.LongClick += (_, args) =>
+            {
+                args.Handled = true;
+                new AlertDialog.Builder(this)!
+                    .SetTitle("Delete server")!
+                    .SetMessage($"Remove \"{captured.Name}\"?")!
+                    .SetPositiveButton("Delete", (_, _) => _main.Servers.DeleteCommand.Execute(captured))!
+                    .SetNegativeButton("Cancel", (_, _) => { })!
+                    .Show();
+            };
             list.AddView(card, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = 20 });
+                ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(10) });
         }
 
         scroll.AddView(list);
@@ -290,55 +389,74 @@ public sealed class MainActivity : Activity
     private void RenderSettingsTab()
     {
         _contentContainer.RemoveAllViews();
+        var scroll = new ScrollView(this);
         var list = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        list.SetPadding(60, 160, 60, 220);
+        list.SetPadding(Dp(20), Dp(56), Dp(20), Dp(96));
 
-        var themeBtn = new Button(this)
+        var title = new TextView(this)
         {
-            Text = _dark ? "☀  Light theme" : "🌙  Dark theme",
-            TextSize = 16f,
+            Text = UiContract.GetSection("settings").Title,
+            TextSize = 22f,
+            Gravity = GravityFlags.Center,
         };
-        themeBtn.SetAllCaps(false);
-        var tbg = new GradientDrawable();
-        tbg.SetColor(Color.ParseColor(_dark ? "#AA141E33" : "#FFFFFF"));
-        tbg.SetCornerRadius(44);
-        themeBtn.Background = tbg;
-        themeBtn.SetTextColor(Color.ParseColor(_dark ? "#F4F7FC" : "#0E192D"));
-        themeBtn.Click += (_, _) =>
+        title.SetTextColor(Color.ParseColor(_dark ? UiContract.Palette.TextPrimary : UiContract.Palette.TextPrimaryLight));
+        title.SetPadding(0, 0, 0, Dp(20));
+        list.AddView(title);
+
+        Button MakeSettingsButton(string text, Action onClick)
+        {
+            var btn = new Button(this) { Text = text, TextSize = 15f };
+            btn.SetAllCaps(false);
+            var bg = new GradientDrawable();
+            bg.SetColor(Color.ParseColor(_dark ? "#AA141E33" : "#FFFFFF"));
+            bg.SetCornerRadius(Dp(18));
+            btn.Background = bg;
+            btn.SetTextColor(Color.ParseColor(_dark ? UiContract.Palette.TextPrimary : UiContract.Palette.TextPrimaryLight));
+            btn.Click += (_, _) => onClick();
+            return btn;
+        }
+
+        var themeBtn = MakeSettingsButton(_dark ? "☀  Light theme" : "🌙  Dark theme", () =>
         {
             _dark = !_dark;
             _main.Settings.ThemeIndex = _dark ? (int)AppTheme.Dark : (int)AppTheme.Light;
-            BuildUi();
+            UpdateDockStyles();
             RenderSettingsTab();
-        };
+        });
         list.AddView(themeBtn, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MatchParent, 130) { BottomMargin = 24 });
+            ViewGroup.LayoutParams.MatchParent, Dp(52)) { BottomMargin = Dp(10) });
 
-        var modeBtn = new Button(this)
-        {
-            Text = $"Mode: {_main.Dashboard.FriendlyModeTitle}",
-            TextSize = 16f,
-        };
-        modeBtn.SetAllCaps(false);
-        var mbg = new GradientDrawable();
-        mbg.SetColor(Color.ParseColor(_dark ? "#AA141E33" : "#FFFFFF"));
-        mbg.SetCornerRadius(44);
-        modeBtn.Background = mbg;
-        modeBtn.SetTextColor(Color.ParseColor(_dark ? "#F4F7FC" : "#0E192D"));
-        modeBtn.Click += (_, _) =>
-        {
-            var next = _main.Dashboard.IsTunMode ? ConnectionMode.Proxy : ConnectionMode.Tun;
-            _main.Dashboard.SetModeCommand.Execute(next);
-            RenderSettingsTab();
-        };
-        list.AddView(modeBtn, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MatchParent, 130) { BottomMargin = 24 });
+        var killSwitchBtn = MakeSettingsButton(
+            $"Kill switch: {(_main.Settings.KillSwitch ? "On" : "Off")}",
+            () =>
+            {
+                _main.Settings.KillSwitch = !_main.Settings.KillSwitch;
+                RenderSettingsTab();
+            });
+        list.AddView(killSwitchBtn, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, Dp(52)) { BottomMargin = Dp(14) });
 
-        var ver = new TextView(this) { Text = _main.Settings.Version, TextSize = 13f, Gravity = GravityFlags.Center };
-        ver.SetTextColor(Color.ParseColor("#7688A6"));
+        var engineText = new TextView(this)
+        {
+            Text = $"Engine: libtrusttunnel_android.so {_main.Settings.EngineVersion}",
+            TextSize = 12.5f,
+            Gravity = GravityFlags.Center,
+        };
+        engineText.SetTextColor(Color.ParseColor(UiContract.Palette.TextMuted));
+        engineText.SetPadding(0, Dp(8), 0, Dp(4));
+        list.AddView(engineText);
+
+        var ver = new TextView(this)
+        {
+            Text = _main.Settings.Version,
+            TextSize = 12.5f,
+            Gravity = GravityFlags.Center,
+        };
+        ver.SetTextColor(Color.ParseColor(UiContract.Palette.TextMuted));
         list.AddView(ver);
 
-        _contentContainer.AddView(list);
+        scroll.AddView(list);
+        _contentContainer.AddView(scroll);
     }
 
     private void RenderRoutingTab()
@@ -346,7 +464,7 @@ public sealed class MainActivity : Activity
         _contentContainer.RemoveAllViews();
         var scroll = new ScrollView(this);
         var list = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        list.SetPadding(48, 120, 48, 220);
+        list.SetPadding(Dp(20), Dp(48), Dp(20), Dp(96));
 
         var title = new TextView(this)
         {
@@ -354,20 +472,20 @@ public sealed class MainActivity : Activity
             TextSize = 22f,
             Gravity = GravityFlags.Center,
         };
-        title.SetTextColor(Color.ParseColor(_dark ? "#F4F7FC" : "#0E192D"));
-        title.SetPadding(0, 0, 0, 24);
+        title.SetTextColor(Color.ParseColor(_dark ? UiContract.Palette.TextPrimary : UiContract.Palette.TextPrimaryLight));
+        title.SetPadding(0, 0, 0, Dp(14));
         list.AddView(title);
 
         if (_main.Routing.IsEmpty)
         {
             var empty = new TextView(this)
             {
-                Text = "No routing rules yet.\nRules can be added in the desktop app.",
-                TextSize = 15f,
+                Text = "No routing rules yet.\nRules can be imported via subscription or desktop.",
+                TextSize = 14f,
                 Gravity = GravityFlags.Center,
             };
-            empty.SetTextColor(Color.ParseColor("#7688A6"));
-            empty.SetPadding(0, 64, 0, 0);
+            empty.SetTextColor(Color.ParseColor(UiContract.Palette.TextMuted));
+            empty.SetPadding(0, Dp(28), 0, 0);
             list.AddView(empty);
         }
         else
@@ -382,11 +500,11 @@ public sealed class MainActivity : Activity
                     Gravity = GravityFlags.Left | GravityFlags.CenterVertical,
                 };
                 card.SetAllCaps(false);
-                card.SetPadding(32, 24, 32, 24);
-                card.SetTextColor(Color.ParseColor(captured.Enabled ? (_dark ? "#F4F7FC" : "#0E192D") : "#7688A6"));
+                card.SetPadding(Dp(14), Dp(10), Dp(14), Dp(10));
+                card.SetTextColor(Color.ParseColor(captured.Enabled ? (_dark ? UiContract.Palette.TextPrimary : UiContract.Palette.TextPrimaryLight) : UiContract.Palette.TextMuted));
                 var cbg = new GradientDrawable();
                 cbg.SetColor(Color.ParseColor(_dark ? "#AA141E33" : "#FFFFFF"));
-                cbg.SetCornerRadius(32);
+                cbg.SetCornerRadius(Dp(14));
                 card.Background = cbg;
                 card.Click += (_, _) =>
                 {
@@ -394,7 +512,7 @@ public sealed class MainActivity : Activity
                     RenderRoutingTab();
                 };
                 list.AddView(card, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = 16 });
+                    ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(8) });
             }
         }
 
@@ -407,7 +525,7 @@ public sealed class MainActivity : Activity
         _contentContainer.RemoveAllViews();
         var scroll = new ScrollView(this);
         var list = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        list.SetPadding(40, 120, 40, 220);
+        list.SetPadding(Dp(16), Dp(48), Dp(16), Dp(96));
 
         var title = new TextView(this)
         {
@@ -415,8 +533,8 @@ public sealed class MainActivity : Activity
             TextSize = 22f,
             Gravity = GravityFlags.Center,
         };
-        title.SetTextColor(Color.ParseColor(_dark ? "#F4F7FC" : "#0E192D"));
-        title.SetPadding(0, 0, 0, 24);
+        title.SetTextColor(Color.ParseColor(_dark ? UiContract.Palette.TextPrimary : UiContract.Palette.TextPrimaryLight));
+        title.SetPadding(0, 0, 0, Dp(14));
         list.AddView(title);
 
         var entries = _main.Logs.Entries;
@@ -425,11 +543,11 @@ public sealed class MainActivity : Activity
             var empty = new TextView(this)
             {
                 Text = "No log entries yet.",
-                TextSize = 15f,
+                TextSize = 14f,
                 Gravity = GravityFlags.Center,
             };
-            empty.SetTextColor(Color.ParseColor("#7688A6"));
-            empty.SetPadding(0, 64, 0, 0);
+            empty.SetTextColor(Color.ParseColor(UiContract.Palette.TextMuted));
+            empty.SetPadding(0, Dp(28), 0, 0);
             list.AddView(empty);
         }
         else
@@ -439,11 +557,11 @@ public sealed class MainActivity : Activity
                 var row = new TextView(this)
                 {
                     Text = $"{entry.Timestamp:HH:mm:ss}  {entry.Message}",
-                    TextSize = 12f,
-                    Typeface = global::Android.Graphics.Typeface.Monospace,
+                    TextSize = 11.5f,
+                    Typeface = Typeface.Monospace,
                 };
                 row.SetTextColor(Color.ParseColor(_dark ? "#D7E0EE" : "#1F2A3C"));
-                row.SetPadding(0, 4, 0, 4);
+                row.SetPadding(0, Dp(2), 0, Dp(2));
                 list.AddView(row);
             }
         }
@@ -456,12 +574,10 @@ public sealed class MainActivity : Activity
     {
         if (!_main.Dashboard.HasProfile)
         {
-            _activeTab = "servers";
-            BuildUi();
-            RenderServersTab();
+            SelectTab("servers");
             return;
         }
-        _orb.TriggerTapSpring();
+        _orb?.TriggerTapSpring();
 
         if (!_main.Dashboard.IsConnected)
         {
@@ -482,17 +598,24 @@ public sealed class MainActivity : Activity
             _main.Dashboard.ToggleConnectionCommand.Execute(null);
     }
 
-    private void RefreshUi()
+    private void RefreshHomeUi()
     {
-        if (_activeTab != "home") return;
+        if (_activeTab != "home" || _orb == null || _serverCapsule == null ||
+            _serverNameView == null || _statusTitleView == null || _statusHintView == null || _pasteButton == null)
+            return;
         var d = _main.Dashboard;
         _serverCapsule.Visibility = d.HasProfile ? ViewStates.Visible : ViewStates.Invisible;
         _serverNameView.Text = d.CurrentName + "  ⌄";
         _statusTitleView.Text = d.HeroTitle;
         _statusHintView.Text = d.HeroHint;
         _pasteButton.Visibility = d.HasProfile ? ViewStates.Gone : ViewStates.Visible;
-        _statusTitleView.SetTextColor(Color.ParseColor(d.IsConnected ? "#10D99B" : d.HasError ? "#FB7185" : (_dark ? "#F4F7FC" : "#0E192D")));
-        _orb.UpdateState(d.State, d.HasProfile, !_dark);
+        _statusTitleView.SetTextColor(Color.ParseColor(d.IsConnected
+            ? UiContract.Palette.Success
+            : d.HasError
+                ? UiContract.Palette.Danger
+                : (_dark ? UiContract.Palette.TextPrimary : UiContract.Palette.TextPrimaryLight)));
+        _orb.ContentDescription = d.FriendlyConnectLabel;
+        _orb.UpdateState(d.State, d.HasProfile);
     }
 
     private void HandleDeepLink(Intent? intent)
@@ -512,7 +635,75 @@ public sealed class MainActivity : Activity
         }
     }
 
-    /// <summary>60fps custom Canvas orb with cached shaders (zero per-frame gradient allocations).</summary>
+    /// <summary>Persistent AES-256-GCM master key wrapped by Android Keystore.</summary>
+    private sealed class AndroidKeystoreBridge(Context context) : IAndroidKeystoreBridge
+    {
+        private const string PrefsName = "sp_keystore_vault";
+        private const string PrefWrappedKey = "wrapped_master_key";
+        private const string PrefIv = "wrapped_master_iv";
+        private readonly object _lock = new();
+        private byte[]? _cached;
+
+        public byte[] GetOrCreateMasterKey(string alias)
+        {
+            lock (_lock)
+            {
+                if (_cached != null) return _cached;
+                var prefs = context.GetSharedPreferences(PrefsName, FileCreationMode.Private)!;
+                var ks = KeyStore.GetInstance("AndroidKeyStore")!;
+                ks.Load(null);
+
+                if (!ks.ContainsAlias(alias))
+                {
+                    var keyGen = KeyGenerator.GetInstance(KeyProperties.KeyAlgorithmAes, "AndroidKeyStore")!;
+                    var spec = new KeyGenParameterSpec.Builder(alias, KeyStorePurpose.Encrypt | KeyStorePurpose.Decrypt)
+                        .SetBlockModes(KeyProperties.BlockModeGcm)
+                        .SetEncryptionPaddings(KeyProperties.EncryptionPaddingNone)
+                        .SetKeySize(256)
+                        .Build();
+                    keyGen.Init(spec);
+                    keyGen.GenerateKey();
+                }
+
+                var kek = ks.GetKey(alias, null)!;
+                var wrappedB64 = prefs.GetString(PrefWrappedKey, null);
+                var ivB64 = prefs.GetString(PrefIv, null);
+
+                if (!string.IsNullOrEmpty(wrappedB64) && !string.IsNullOrEmpty(ivB64))
+                {
+                    try
+                    {
+                        var cipher = Cipher.GetInstance("AES/GCM/NoPadding")!;
+                        cipher.Init(CipherMode.DecryptMode, kek, new GCMParameterSpec(128, Convert.FromBase64String(ivB64)));
+                        var unwrapped = cipher.DoFinal(Convert.FromBase64String(wrappedB64));
+                        if (unwrapped is { Length: 32 })
+                        {
+                            _cached = unwrapped;
+                            return _cached;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLog.Warn("secrets", "Failed to unwrap master key; regenerating: " + ex.Message);
+                    }
+                }
+
+                var created = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+                var encCipher = Cipher.GetInstance("AES/GCM/NoPadding")!;
+                encCipher.Init(CipherMode.EncryptMode, kek);
+                var wrapped = encCipher.DoFinal(created)!;
+                var iv = encCipher.GetIV()!;
+                prefs.Edit()!
+                    .PutString(PrefWrappedKey, Convert.ToBase64String(wrapped))!
+                    .PutString(PrefIv, Convert.ToBase64String(iv))!
+                    .Apply();
+                _cached = created;
+                return _cached;
+            }
+        }
+    }
+
+    /// <summary>60fps custom Canvas orb with proper Animator lifecycle cleanup.</summary>
     private sealed class KineticOrbView : View
     {
         private readonly Paint _paint = new(PaintFlags.AntiAlias);
@@ -533,7 +724,6 @@ public sealed class MainActivity : Activity
         private float _phase;
         private float _r1 = 91f, _g1 = 141f, _b1 = 239f;
         private float _r2 = 139f, _g2 = 92f, _b2 = 246f;
-        private float _scale = 1f;
         private ConnectionState _state = ConnectionState.Disconnected;
         private bool _hasProfile = true;
 
@@ -563,10 +753,42 @@ public sealed class MainActivity : Activity
                 _phase += _smoothedDt * speed;
                 Invalidate();
             };
-            _loop.Start();
         }
 
-        public void UpdateState(ConnectionState state, bool hasProfile, bool isLight)
+        protected override void OnAttachedToWindow()
+        {
+            base.OnAttachedToWindow();
+            if (!_loop.IsStarted && Visibility == ViewStates.Visible)
+                _loop.Start();
+        }
+
+        protected override void OnDetachedFromWindow()
+        {
+            StopLoop();
+            base.OnDetachedFromWindow();
+        }
+
+        protected override void OnVisibilityChanged(View changedView, ViewStates visibility)
+        {
+            base.OnVisibilityChanged(changedView, visibility);
+            if (visibility == ViewStates.Visible && IsAttachedToWindow)
+            {
+                if (!_loop.IsStarted) _loop.Start();
+                else if (_loop.IsPaused) _loop.Resume();
+            }
+            else if (_loop.IsStarted && !_loop.IsPaused)
+            {
+                _loop.Pause();
+            }
+        }
+
+        public void StopLoop()
+        {
+            _lastFrameMs = 0;
+            if (_loop.IsStarted) _loop.Cancel();
+        }
+
+        public void UpdateState(ConnectionState state, bool hasProfile)
         {
             _state = state;
             _hasProfile = hasProfile;
@@ -622,7 +844,6 @@ public sealed class MainActivity : Activity
                     [Color.Argb(110, 255, 255, 255), Color.Argb(0, 255, 255, 255)], null, Shader.TileMode.Clamp!);
             }
 
-            // Breathing aurora (GPU-scaled cached shader)
             var breath = 1f + (float)Math.Sin(_phase * 1.4f) * 0.06f;
             _paint.SetStyle(Paint.Style.Fill);
             canvas.Save();
@@ -632,7 +853,6 @@ public sealed class MainActivity : Activity
             canvas.Restore();
             _paint.SetShader(null);
 
-            // Sonar ripples when connected
             if (_state == ConnectionState.Connected)
             {
                 _paint.SetStyle(Paint.Style.Stroke);
@@ -645,14 +865,12 @@ public sealed class MainActivity : Activity
                 }
             }
 
-            // 3 Counter-rotating orbital arcs
             _paint.SetStyle(Paint.Style.Stroke);
             _paint.StrokeCap = Paint.Cap.Round;
             DrawArc(canvas, cx, cy, br * 1.26f, _phase * 55f, 128f, c1, 200, 7f);
             DrawArc(canvas, cx, cy, br * 1.42f, -_phase * 42f, 96f, c2, 165, 5f);
             DrawArc(canvas, cx, cy, br * 1.58f, _phase * 28f, 68f, c1, 120, 4f);
 
-            // Orbiting particles when connected or connecting
             if (_state is ConnectionState.Connected or ConnectionState.Connecting or ConnectionState.Reconnecting)
             {
                 _paint.SetStyle(Paint.Style.Fill);
@@ -667,15 +885,13 @@ public sealed class MainActivity : Activity
                 }
             }
 
-            // Glossy sphere (cached shaders)
             _paint.SetStyle(Paint.Style.Fill);
             _paint.SetShader(_sphereShader);
-            canvas.DrawCircle(cx, cy, br * _scale, _paint);
+            canvas.DrawCircle(cx, cy, br, _paint);
             _paint.SetShader(_specShader);
             canvas.DrawCircle(cx, cy, br * 0.94f, _paint);
             _paint.SetShader(null);
 
-            // Crisp centered glyph
             _paint.Color = Color.White;
             _paint.TextAlign = Paint.Align.Center;
             _paint.TextSize = br * 0.75f;
@@ -691,7 +907,7 @@ public sealed class MainActivity : Activity
         }
     }
 
-    private sealed class AndroidServiceBridge : IAndroidVpnBridge
+    private sealed class AndroidServiceBridge : IAndroidVpnBridge, IDisposable
     {
         private const string ServiceClass = "org.sp.ui.android.SpVpnService";
         private const string ActionStart = "org.sp.ui.android.action.START";
@@ -703,10 +919,12 @@ public sealed class MainActivity : Activity
 
         private readonly Context _context;
         private readonly BroadcastReceiver _receiver;
+        private readonly object _sync = new();
         private TaskCompletionSource<bool>? _startTcs;
         private TaskCompletionSource<bool>? _stopTcs;
         private bool _stopping;
         private bool _connected;
+        private bool _disposed;
         private long _rxBase;
         private long _txBase;
 
@@ -726,15 +944,18 @@ public sealed class MainActivity : Activity
         public async Task StartTunnelAsync(AndroidTunnelConfig config, CancellationToken cancellationToken)
         {
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _startTcs = tcs;
-            _stopping = false;
-            _connected = false;
-            try
+            lock (_sync)
             {
-                _rxBase = ReadTotalRx();
-                _txBase = ReadTotalTx();
+                _startTcs = tcs;
+                _stopping = false;
+                _connected = false;
+                try
+                {
+                    _rxBase = ReadTotalRx();
+                    _txBase = ReadTotalTx();
+                }
+                catch { _rxBase = 0; _txBase = 0; }
             }
-            catch { _rxBase = 0; _txBase = 0; }
 
             var intent = new Intent()
                 .SetClassName(_context.PackageName!, ServiceClass)
@@ -760,49 +981,57 @@ public sealed class MainActivity : Activity
 
         public async Task StopTunnelAsync(TimeSpan timeout)
         {
-            _stopping = true;
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _stopTcs = tcs;
+            lock (_sync)
+            {
+                _stopping = true;
+                _stopTcs = tcs;
+            }
             var intent = new Intent()
                 .SetClassName(_context.PackageName!, ServiceClass)
                 .SetAction(ActionStop);
-            try { _context.StartService(intent); } catch { }
+            try { _context.StartService(intent); } catch { /* ignore */ }
             try
             {
                 await tcs.Task.WaitAsync(timeout);
             }
             catch (TimeoutException) { }
             catch (System.OperationCanceledException) { }
-            _stopTcs = null;
+            lock (_sync) { _stopTcs = null; }
         }
 
         private void OnStateBroadcast(int nativeState, string? error)
         {
-            VpnSessionState state = nativeState switch
+            TaskCompletionSource<bool>? startTcs;
+            TaskCompletionSource<bool>? stopTcs;
+            VpnSessionState state;
+            lock (_sync)
             {
-                1 => VpnSessionState.Connecting,
-                2 => VpnSessionState.Connected,
-                3 or 4 => VpnSessionState.Recovering,
-                5 => VpnSessionState.WaitingForNetwork,
-                0 when _stopping => VpnSessionState.Stopped,
-                0 when !string.IsNullOrWhiteSpace(error) => VpnSessionState.Failed,
-                0 when _connected => VpnSessionState.Stopped,
-                0 => VpnSessionState.Failed,
-                _ => VpnSessionState.Connecting,
-            };
+                state = nativeState switch
+                {
+                    1 => VpnSessionState.Connecting,
+                    2 => VpnSessionState.Connected,
+                    3 or 4 => VpnSessionState.Recovering,
+                    5 => VpnSessionState.WaitingForNetwork,
+                    0 when _stopping => VpnSessionState.Stopped,
+                    0 when !string.IsNullOrWhiteSpace(error) => VpnSessionState.Failed,
+                    0 when _connected => VpnSessionState.Stopped,
+                    0 => VpnSessionState.Failed,
+                    _ => VpnSessionState.Connecting,
+                };
+                if (state == VpnSessionState.Connected) _connected = true;
+                startTcs = _startTcs;
+                stopTcs = _stopTcs;
+            }
+
             if (state == VpnSessionState.Connected)
-            {
-                _connected = true;
-                _startTcs?.TrySetResult(true);
-            }
+                startTcs?.TrySetResult(true);
             else if (state == VpnSessionState.Failed)
-            {
-                _startTcs?.TrySetException(new InvalidOperationException(error ?? "The VPN connection failed."));
-            }
+                startTcs?.TrySetException(new InvalidOperationException(error ?? "The VPN connection failed."));
             else if (state == VpnSessionState.Stopped)
             {
-                _startTcs?.TrySetException(new InvalidOperationException(error ?? "The VPN service stopped before connecting."));
-                _stopTcs?.TrySetResult(true);
+                startTcs?.TrySetException(new InvalidOperationException(error ?? "The VPN service stopped before connecting."));
+                stopTcs?.TrySetResult(true);
             }
             TunnelStateChanged?.Invoke(state, error);
         }
@@ -810,25 +1039,42 @@ public sealed class MainActivity : Activity
         private static long ReadTotalRx()
         {
             if (!OperatingSystem.IsAndroidVersionAtLeast(31)) return 0;
-            try { return Math.Max(0, global::Android.Net.TrafficStats.GetRxBytes("tun0")); } catch { return 0; }
+            try { return Math.Max(0, TrafficStats.GetRxBytes("tun0")); } catch { return 0; }
         }
 
         private static long ReadTotalTx()
         {
             if (!OperatingSystem.IsAndroidVersionAtLeast(31)) return 0;
-            try { return Math.Max(0, global::Android.Net.TrafficStats.GetTxBytes("tun0")); } catch { return 0; }
+            try { return Math.Max(0, TrafficStats.GetTxBytes("tun0")); } catch { return 0; }
         }
 
         public VpnTrafficCounters ReadCounters()
         {
-            if (!_connected) return new VpnTrafficCounters();
-            var rx = ReadTotalRx();
-            var tx = ReadTotalTx();
+            bool connected;
+            long rxBase, txBase;
+            lock (_sync)
+            {
+                connected = _connected;
+                rxBase = _rxBase;
+                txBase = _txBase;
+            }
+            if (!connected) return new VpnTrafficCounters();
             return new VpnTrafficCounters
             {
-                BytesDown = Math.Max(0, rx - _rxBase),
-                BytesUp = Math.Max(0, tx - _txBase),
+                BytesDown = Math.Max(0, ReadTotalRx() - rxBase),
+                BytesUp = Math.Max(0, ReadTotalTx() - txBase),
             };
+        }
+
+        public void Dispose()
+        {
+            lock (_sync)
+            {
+                if (_disposed) return;
+                _disposed = true;
+            }
+            try { _context.UnregisterReceiver(_receiver); } catch { /* ignore */ }
+            _receiver.Dispose();
         }
 
         private sealed class StateReceiver(AndroidServiceBridge owner) : BroadcastReceiver
@@ -871,7 +1117,12 @@ public sealed class MainActivity : Activity
 
     private sealed class AndroidSimpleDialogService(Activity activity) : IDialogService
     {
-        public bool Confirm(string title, string message, string primary = "OK", bool danger = false) => true;
+        public bool Confirm(string title, string message, string primary = "OK", bool danger = false)
+        {
+            AppLog.Warn("ui", $"Synchronous confirm dialog skipped on Android: {title} — {message}");
+            return false;
+        }
+
         public void Info(string title, string message) =>
             activity.RunOnUiThread(() => Toast.MakeText(activity, message, ToastLength.Short)?.Show());
         public Profile? EditProfile(Profile? existing, string title = "") => existing?.Clone();
@@ -883,7 +1134,18 @@ public sealed class MainActivity : Activity
 
     private sealed class AndroidLifecycle(Activity activity) : IAppLifecycle
     {
-        public string Version => "1.1.0";
+        public string Version
+        {
+            get
+            {
+                try
+                {
+                    var pkg = activity.PackageManager?.GetPackageInfo(activity.PackageName!, 0);
+                    return pkg?.VersionName ?? "1.2.0";
+                }
+                catch { return "1.2.0"; }
+            }
+        }
         public string PlatformName => "Android";
         public void Shutdown() => activity.FinishAffinity();
     }

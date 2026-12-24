@@ -36,18 +36,18 @@ public sealed class AndroidProtocolService : IUrlProtocolService
     public void Unregister() { }
 }
 
-/// <summary>Status-only engine manager for the embedded native <c>libsp_client.so</c> library.</summary>
+/// <summary>Status-only engine manager for the embedded native <c>libtrusttunnel_android.so</c> library.</summary>
 public sealed class AndroidEmbeddedEngineManager : IEngineManager
 {
     private readonly string _version;
 
-    public AndroidEmbeddedEngineManager(string version = "embedded-1.0.0") => _version = version;
+    public AndroidEmbeddedEngineManager(string version = "1.3.0") => _version = version;
 
-    public string ExecutableFileName => "libsp_client.so";
-    public string? BundledExecutablePath => "embedded://libsp_client.so";
+    public string ExecutableFileName => "libtrusttunnel_android.so";
+    public string? BundledExecutablePath => "embedded://libtrusttunnel_android.so";
 
     public EngineInfo? Find(string? configuredPath = null) =>
-        new("embedded://libsp_client.so", "", _version, IsBundled: true);
+        new("embedded://libtrusttunnel_android.so", "", _version, IsBundled: true);
 
     public Task<EngineDownloadResult> DownloadLatestAsync(
         IProgress<(double Percent, string Status)>? progress = null,

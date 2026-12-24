@@ -50,6 +50,7 @@ public class AndroidPlatformTests
     {
         var bridge = new FakeAndroidVpnBridge();
         var backend = new AndroidVpnBackend(bridge);
+        Assert.False(backend.SupportsProxyMode);
         var request = new VpnSessionRequest
         {
             Profile = new Profile

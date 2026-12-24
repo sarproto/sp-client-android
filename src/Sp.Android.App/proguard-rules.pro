@@ -1,0 +1,4 @@
+-keep class com.adguard.trusttunnel.VpnClient { *; }
+-keep interface com.adguard.trusttunnel.VpnClient$Listener { *; }
+-keep class org.sp.ui.android.SpVpnService { *; }
+-keep class org.sp.ui.android.MainActivity { *; }

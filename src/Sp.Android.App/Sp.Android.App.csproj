@@ -4,8 +4,8 @@
     <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
     <OutputType>Exe</OutputType>
     <ApplicationId>org.sp.ui.android</ApplicationId>
-    <ApplicationVersion>3</ApplicationVersion>
-    <ApplicationDisplayVersion>1.1.1</ApplicationDisplayVersion>
+    <ApplicationVersion>4</ApplicationVersion>
+    <ApplicationDisplayVersion>1.2.0</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <RootNamespace>Sp.Android.App</RootNamespace>
     <AssemblyName>SpAndroid</AssemblyName>
@@ -19,6 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProguardConfiguration Include="proguard-rules.pro" />
     <AndroidJavaSource Include="Java\**\*.java" />
     <AndroidNativeLibrary Include="libs\trusttunnel\arm64-v8a\libtrusttunnel_android.so" Abi="arm64-v8a" />
     <AndroidNativeLibrary Include="libs\trusttunnel\armeabi-v7a\libtrusttunnel_android.so" Abi="armeabi-v7a" />

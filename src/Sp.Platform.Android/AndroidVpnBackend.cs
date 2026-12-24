@@ -86,6 +86,8 @@ public sealed class AndroidVpnBackend : IVpnBackend
 {
     private readonly IAndroidVpnBridge _bridge;
 
+    public bool SupportsProxyMode => false;
+
     public AndroidVpnBackend(IAndroidVpnBridge bridge)
     {
         _bridge = bridge;

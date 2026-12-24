@@ -36,7 +36,12 @@ public final class VpnClient {
             return false;
         }
         int fd = tun != null ? tun.detachFd() : -1;
-        return startNative(nativePtr, fd, fallIntoRecovery);
+        boolean ok = startNative(nativePtr, fd, fallIntoRecovery);
+        if (!ok) {
+            destroyNative(nativePtr);
+            nativePtr = 0;
+        }
+        return ok;
     }
 
     public synchronized void stop() {
