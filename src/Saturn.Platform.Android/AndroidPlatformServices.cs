@@ -36,23 +36,23 @@ public sealed class AndroidProtocolService : IUrlProtocolService
     public void Unregister() { }
 }
 
-/// <summary>Status-only engine manager for the embedded native <c>libtrusttunnel_android.so</c> library.</summary>
+/// <summary>Status-only engine manager for the embedded native <c>libsaturn_android.so</c> library.</summary>
 public sealed class AndroidEmbeddedEngineManager : IEngineManager
 {
     private readonly string _version;
 
-    public AndroidEmbeddedEngineManager(string version = "1.3.0") => _version = version;
+    public AndroidEmbeddedEngineManager(string version = "1.0.0") => _version = version;
 
-    public string ExecutableFileName => "libtrusttunnel_android.so";
-    public string? BundledExecutablePath => "embedded://libtrusttunnel_android.so";
+    public string ExecutableFileName => "libsaturn_android.so";
+    public string? BundledExecutablePath => "embedded://libsaturn_android.so";
 
     public EngineInfo? Find(string? configuredPath = null) =>
-        new("embedded://libtrusttunnel_android.so", "", _version, IsBundled: true);
+        new("embedded://libsaturn_android.so", "", _version, IsBundled: true);
 
     public Task<EngineDownloadResult> DownloadLatestAsync(
         IProgress<(double Percent, string Status)>? progress = null,
         CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("The Saturn engine is embedded inside the Android app.");
+        throw new NotSupportedException("The SATURN v1.0 engine is embedded inside the Android app.");
 }
 
 public sealed class AndroidTrafficMeter : ITrafficMeter

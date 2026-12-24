@@ -438,7 +438,7 @@ public sealed class MainActivity : Activity
 
         var engineText = new TextView(this)
         {
-            Text = $"Engine: libtrusttunnel_android.so {_main.Settings.EngineVersion}",
+            Text = $"Engine: libsaturn_android.so {_main.Settings.EngineVersion}",
             TextSize = 12.5f,
             Gravity = GravityFlags.Center,
         };
@@ -622,9 +622,7 @@ public sealed class MainActivity : Activity
     {
         var data = intent?.DataString;
         if (string.IsNullOrWhiteSpace(data) ||
-            !(data.StartsWith("saturn://", StringComparison.OrdinalIgnoreCase) ||
-              data.StartsWith("saturn://", StringComparison.OrdinalIgnoreCase) ||
-              data.StartsWith("tt://", StringComparison.OrdinalIgnoreCase))) return;
+            !data.StartsWith("saturn://", StringComparison.OrdinalIgnoreCase)) return;
         try
         {
             var result = ProfileImporter.Import(data);

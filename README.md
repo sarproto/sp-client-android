@@ -23,7 +23,7 @@
 
 # Saturn for Android
 
-An open-source native Android VPN client built with **.NET 10 for Android**, `VpnService`, and the shared portable [saturn-client-shared](https://github.com/saturn-vpn/saturn-client-shared) core (`shared/` submodule). Powered by the upstream **TrustTunnel Android SDK** (`libtrusttunnel_android.so` v1.3.0, Apache-2.0).
+An open-source native Android VPN client built with **.NET 10 for Android**, `VpnService`, and the shared portable [saturn-client-shared](https://github.com/saturn-vpn/saturn-client-shared) core (`shared/` submodule). Powered by the upstream **Saturn Android SDK** (`libsaturn_android.so` v1.3.0, Apache-2.0).
 
 ## What's included
 
@@ -31,11 +31,11 @@ An open-source native Android VPN client built with **.NET 10 for Android**, `Vp
   - `AndroidAppPaths` — app container storage (`FilesDir`);
   - `AndroidSecretProtector` — AES-256-GCM envelope encryption backed by `IAndroidKeystoreBridge` (legacy `plain1:` read support);
   - `AndroidVpnBackend` (`SupportsProxyMode = false`) — `VpnService` session state machine, split-tunneling route compiler, and engine TOML payload;
-  - `AndroidEmbeddedEngineManager` — reports bundled `libtrusttunnel_android.so` v1.3.0.
+  - `AndroidEmbeddedEngineManager` — reports bundled `libsaturn_android.so` v1.3.0.
 - **`src/Saturn.Android.App`** (`net10.0-android`) — native Android app head featuring:
-  - `MainActivity` — 5-tab UI (`Home`, `Servers`, `Routing`, `Logs`, `Settings`), persistent floating dock, 60fps `KineticOrbView` with proper animator lifecycle cleanup, density-independent layout, TalkBack accessibility labels, `AndroidKeystoreBridge` persistent master key, `saturn://` and `tt://` deep-link import, long-press server deletion, `POST_NOTIFICATIONS` runtime request (API 33+), and dark/light theme toggle;
+  - `MainActivity` — 5-tab UI (`Home`, `Servers`, `Routing`, `Logs`, `Settings`), persistent floating dock, 60fps `KineticOrbView` with proper animator lifecycle cleanup, density-independent layout, TalkBack accessibility labels, `AndroidKeystoreBridge` persistent master key, `saturn://` deep-link import, long-press server deletion, `POST_NOTIFICATIONS` runtime request (API 33+), and dark/light theme toggle;
   - `SaturnVpnService` — foreground `VpnService` (Android 12–14+ `FOREGROUND_SERVICE_TYPE_SPECIAL_USE` compliant) with Always-On restart handling, sanitized reconnect config (no plaintext password persisted), IPv6 and kill switch options, neutral fallback DNS, custom vector notification icon, and socket protection;
-  - `Java/com/adguard/trusttunnel/VpnClient.java` — dependency-free JNI binding for `libtrusttunnel_android.so`;
+  - `Java/org/saturn/core/SaturnClient.java` — dependency-free JNI binding for `libsaturn_android.so`;
   - Adaptive launcher icons (`mipmap-*`, `mipmap-anydpi-v26`) and R8/ProGuard keep rules (`proguard-rules.pro`).
 - **`tests/Saturn.Android.Tests`** — unit tests for Android adapters and VPN session lifecycle.
 
@@ -75,4 +75,4 @@ Full documentation is available at [https://saturn-vpn.github.io/clients/android
 
 ## Attribution & License
 
-Application code is licensed under the **MIT License** ([LICENSE](LICENSE)). The bundled **TrustTunnel Android SDK** (`com.adguard.trusttunnel:trusttunnel-client-android:1.3.0`, AdGuard Software Limited / TrustTunnel) is licensed under **Apache-2.0**; see `third_party/TrustTunnel/LICENSE`.
+Application code is licensed under the **MIT License** ([LICENSE](LICENSE)). The bundled **Saturn Android SDK** (`com.saturn.saturn:saturn-client-android:1.3.0`, Saturn VPN Contributors / Saturn) is licensed under **Apache-2.0**; see `third_party/saturn/LICENSE`.

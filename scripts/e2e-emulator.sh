@@ -93,7 +93,7 @@ EOF
 sleep 0.5
 EXPORT_OUT="$("$ENDPOINT" vpn.toml hosts.toml -c e2e-user -a 10.0.2.2:17443 --format deeplink --logfile /dev/null)"
 LINK="$(printf '%s\n' "$EXPORT_OUT" | head -n 1)"
-test "${LINK:0:5}" = "tt://"
+test "${LINK:0:5}" = "saturn://"
 echo "Endpoint ready; exported connection link (${#LINK} chars)"
 
 echo "== Preparing emulator =="
@@ -198,7 +198,7 @@ if [ "$connected" -ne 1 ]; then
     echo "error: Android VPN tunnel did not come up" >&2
     timeout 15s $ADB shell 'ip link show tun0; ip addr show tun0; ip link' 2>&1 | head -n 40 || true
     timeout 15s $ADB shell dumpsys window windows 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' || true
-    timeout 20s $ADB logcat -d -v time 2>/dev/null | grep -Ei 'spvpn|trusttunnel|vpn|AndroidRuntime|saturn\.ui' | tail -n 120 || true
+    timeout 20s $ADB logcat -d -v time 2>/dev/null | grep -Ei 'spvpn|saturn|vpn|AndroidRuntime|saturn\.ui' | tail -n 120 || true
     echo "--- endpoint log ---" >&2
     cat endpoint.log >&2 || true
     exit 1
@@ -221,7 +221,7 @@ if ! printf '%s' "$BODY" | grep -q 'st-e2e-target-ok'; then
 fi
 if ! printf '%s' "$BODY" | grep -q 'st-e2e-target-ok'; then
     echo "error: traffic did not pass through the Android VPN tunnel" >&2
-    timeout 20s $ADB logcat -d -v time 2>/dev/null | grep -Ei 'spvpn|trusttunnel|vpn|AndroidRuntime|saturn\.ui' | tail -n 120 || true
+    timeout 20s $ADB logcat -d -v time 2>/dev/null | grep -Ei 'spvpn|saturn|vpn|AndroidRuntime|saturn\.ui' | tail -n 120 || true
     echo "--- endpoint log ---" >&2
     cat endpoint.log >&2 || true
     exit 1

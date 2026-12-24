@@ -6,19 +6,19 @@ using Saturn.Core.Toml;
 
 namespace Saturn.Platform.Android;
 
-/// <summary>Serialized tunnel configuration passed to Android's foreground <c>VpnService</c>.</summary>
+/// <summary>Serialized native SATURN v1.0 tunnel config passed to Android <c>VpnService</c>.</summary>
 public sealed class AndroidTunnelConfig
 {
     public string ProfileId { get; set; } = "";
     public string ProfileName { get; set; } = "";
-    public string Hostname { get; set; } = "";
+    public string Sni { get; set; } = "";
     public List<string> Addresses { get; set; } = [];
-    public string Username { get; set; } = "";
-    public string Password { get; set; } = "";
-    public string UpstreamProtocol { get; set; } = "http2";
-    public string TlsProfile { get; set; } = "chrome";
-    public bool AntiDpi { get; set; }
-    public bool PostQuantum { get; set; } = true;
+    public string PinSha256 { get; set; } = "";
+    public string DevicePrivateKey { get; set; } = "";
+    public string EnrollGrant { get; set; } = "";
+    public string Transport { get; set; } = "auto";
+    public bool Stealth { get; set; } = true;
+    public bool Padding { get; set; } = true;
     public int Mtu { get; set; } = 1350;
     public bool AllowIpv6 { get; set; } = true;
     public bool KillSwitch { get; set; }
@@ -27,41 +27,44 @@ public sealed class AndroidTunnelConfig
     public List<string> Exclusions { get; set; } = [];
     public List<string> IncludedRoutes { get; set; } = [];
     public List<string> ExcludedRoutes { get; set; } = [];
+    public string ConfigJson { get; set; } = "";
     public string Toml { get; set; } = "";
 
     public static AndroidTunnelConfig FromRequest(VpnSessionRequest request)
     {
         var compiled = RoutingCompiler.Compile(request.Rules, request.Routing);
         var settings = request.Settings.Clone();
-        var included = SplitRoutes(settings.TunIncludedRoutes);
-        var excluded = SplitRoutes(settings.TunExcludedRoutes);
+        var rawIncluded = SplitRoutes(settings.TunIncludedRoutes);
+        var rawExcluded = SplitRoutes(settings.TunExcludedRoutes);
         if (!settings.TunAllowIpv6)
         {
-            included.RemoveAll(route => route.Contains(':'));
-            excluded.RemoveAll(route => route.Contains(':'));
+            rawIncluded.RemoveAll(route => route.Contains(':'));
+            rawExcluded.RemoveAll(route => route.Contains(':'));
         }
+        var computedIncluded = CidrMath.ExcludeCidrs(rawIncluded, rawExcluded).ToList();
         var engine = ClientConfigWriter.Build(request.Profile, settings, ConnectionMode.Tun, 10809,
-            compiled.VpnMode, compiled.Exclusions);
+            compiled.VpnMode, compiled.Exclusions, includeDeviceKey: true);
         return new AndroidTunnelConfig
         {
             ProfileId = request.Profile.Id.ToString(),
             ProfileName = request.Profile.Name,
-            Hostname = request.Profile.Endpoint.Hostname,
+            Sni = request.Profile.Endpoint.EffectiveSni,
             Addresses = [.. request.Profile.Endpoint.Addresses],
-            Username = request.Profile.Endpoint.Username,
-            Password = request.Profile.Password,
-            UpstreamProtocol = request.Profile.Endpoint.UpstreamProtocol.ToConfigValue(),
-            TlsProfile = request.Profile.Endpoint.TlsProfile.ToConfigValue(),
-            AntiDpi = request.Profile.Endpoint.AntiDpi,
-            PostQuantum = settings.PostQuantum,
+            PinSha256 = request.Profile.Endpoint.PinSha256,
+            DevicePrivateKey = request.Profile.Endpoint.DevicePrivateKey,
+            EnrollGrant = request.Profile.Endpoint.EnrollGrant,
+            Transport = request.Profile.Endpoint.Transport.ToConfigValue(),
+            Stealth = request.Profile.Endpoint.Stealth && settings.StealthMode,
+            Padding = request.Profile.Endpoint.Padding,
             Mtu = settings.TunMtu,
             AllowIpv6 = settings.TunAllowIpv6,
             KillSwitch = settings.KillSwitch,
             DnsUpstreams = [.. request.Profile.Endpoint.DnsUpstreams],
             VpnMode = compiled.VpnMode,
             Exclusions = [.. compiled.Exclusions],
-            IncludedRoutes = included,
-            ExcludedRoutes = excluded,
+            IncludedRoutes = computedIncluded,
+            ExcludedRoutes = rawExcluded,
+            ConfigJson = engine.Json,
             Toml = engine.Toml,
         };
     }
@@ -72,7 +75,7 @@ public sealed class AndroidTunnelConfig
     public string ToJson() => JsonSerializer.Serialize(this);
 }
 
-/// <summary>Bridge to Android <c>VpnService</c> + embedded native <c>libsp_client.so</c>.</summary>
+/// <summary>Bridge to Android <c>VpnService</c> + embedded native <c>libsaturn_android.so</c>.</summary>
 public interface IAndroidVpnBridge
 {
     event Action<VpnSessionState, string?>? TunnelStateChanged;
@@ -82,23 +85,13 @@ public interface IAndroidVpnBridge
 }
 
 /// <summary>Portable Android VPN backend built around Android <c>VpnService</c> (no child processes).</summary>
-public sealed class AndroidVpnBackend : IVpnBackend
+public sealed class AndroidVpnBackend(IAndroidVpnBridge bridge) : IVpnBackend
 {
-    private readonly IAndroidVpnBridge _bridge;
-
     public bool SupportsProxyMode => false;
 
-    public AndroidVpnBackend(IAndroidVpnBridge bridge)
-    {
-        _bridge = bridge;
-    }
+    public IVpnSession CreateSession(VpnSessionRequest request) => new AndroidVpnSession(bridge, request);
 
-    public IVpnSession CreateSession(VpnSessionRequest request) => new AndroidVpnSession(_bridge, request);
-
-    public void RecoverStaleProcesses(AppSettings settings)
-    {
-        // Android manages VpnService lifecycle directly; no child processes exist.
-    }
+    public void RecoverStaleProcesses(AppSettings settings) { }
 }
 
 public sealed class AndroidVpnSession : IVpnSession

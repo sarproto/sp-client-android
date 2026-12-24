@@ -24,14 +24,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Deep-link import for saturn:// and tt:// links -->
+            <!-- Deep-link import for saturn:// links -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="saturn" />
-                <data android:scheme="sar" />
-                <data android:scheme="tt" />
             </intent-filter>
         </activity>
 

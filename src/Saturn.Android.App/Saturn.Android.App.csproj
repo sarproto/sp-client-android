@@ -21,9 +21,9 @@
   <ItemGroup>
     <ProguardConfiguration Include="proguard-rules.pro" />
     <AndroidJavaSource Include="Java\**\*.java" />
-    <AndroidNativeLibrary Include="libs\trusttunnel\arm64-v8a\libtrusttunnel_android.so" Abi="arm64-v8a" />
-    <AndroidNativeLibrary Include="libs\trusttunnel\armeabi-v7a\libtrusttunnel_android.so" Abi="armeabi-v7a" />
-    <AndroidNativeLibrary Include="libs\trusttunnel\x86\libtrusttunnel_android.so" Abi="x86" />
-    <AndroidNativeLibrary Include="libs\trusttunnel\x86_64\libtrusttunnel_android.so" Abi="x86_64" />
+    <AndroidNativeLibrary Include="libs\saturn\arm64-v8a\libsaturn_android.so" Abi="arm64-v8a" Condition="Exists('libs\saturn\arm64-v8a\libsaturn_android.so')" />
+    <AndroidNativeLibrary Include="libs\saturn\armeabi-v7a\libsaturn_android.so" Abi="armeabi-v7a" Condition="Exists('libs\saturn\armeabi-v7a\libsaturn_android.so')" />
+    <AndroidNativeLibrary Include="libs\saturn\x86\libsaturn_android.so" Abi="x86" Condition="Exists('libs\saturn\x86\libsaturn_android.so')" />
+    <AndroidNativeLibrary Include="libs\saturn\x86_64\libsaturn_android.so" Abi="x86_64" Condition="Exists('libs\saturn\x86_64\libsaturn_android.so')" />
   </ItemGroup>
 </Project>

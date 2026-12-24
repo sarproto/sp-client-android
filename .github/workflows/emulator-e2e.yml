@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   emulator-e2e:
-    name: Real TrustTunnel traffic through Android VpnService
+    name: Real Saturn traffic through Android VpnService
     runs-on: ubuntu-22.04
     timeout-minutes: 50
     steps:
@@ -73,18 +73,18 @@ jobs:
           (cd scripts/e2e-client && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ../../artifacts/e2e-http .)
           mkdir -p "$RUNNER_TEMP/endpoint"
           curl --fail --silent --show-error --location --retry 2 \
-            https://github.com/TrustTunnel/TrustTunnel/releases/download/v1.3.1/trusttunnel-v1.3.1-linux-x86_64.tar.gz \
+            https://github.com/saturn-vpn/saturn/releases/download/v1.3.1/saturn-v1.3.1-linux-x86_64.tar.gz \
             -o "$RUNNER_TEMP/endpoint.tar.gz"
           echo "29fd330eafab37eb8ab668dcbd57aa8f99b46e26b268e5dc9b416a483fadca97  $RUNNER_TEMP/endpoint.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/endpoint.tar.gz" -C "$RUNNER_TEMP/endpoint" --strip-components=1
-          chmod +x "$RUNNER_TEMP/endpoint/trusttunnel_endpoint"
+          chmod +x "$RUNNER_TEMP/endpoint/saturn-server"
           sudo ip addr add 203.0.113.10/32 dev lo
 
       - name: Run emulator and verify real tunneled traffic
         uses: reactivecircus/android-emulator-runner@v2
         env:
           SATURN_E2E_APK: ${{ github.workspace }}/artifacts/e2e-apk/org.saturn.ui.android-Signed.apk
-          SATURN_E2E_ENDPOINT: ${{ runner.temp }}/endpoint/trusttunnel_endpoint
+          SATURN_E2E_ENDPOINT: ${{ runner.temp }}/endpoint/saturn-server
           SATURN_E2E_CLIENT: ${{ github.workspace }}/artifacts/e2e-http
           ADB_TIMEOUT: "20"
         with:

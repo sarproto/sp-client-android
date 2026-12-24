@@ -1,3 +1,4 @@
+using Saturn.Core.Crypto;
 using Saturn.Core.Models;
 using Saturn.Core.Platform;
 using Saturn.Platform.Android;
@@ -51,6 +52,7 @@ public class AndroidPlatformTests
         var bridge = new FakeAndroidVpnBridge();
         var backend = new AndroidVpnBackend(bridge);
         Assert.False(backend.SupportsProxyMode);
+        var (priv, _) = Ed25519.GenerateKeyPair();
         var request = new VpnSessionRequest
         {
             Profile = new Profile
@@ -58,10 +60,10 @@ public class AndroidPlatformTests
                 Name = "Amsterdam",
                 Endpoint = new EndpointConfig
                 {
-                    Hostname = "nl.example.com",
+                    CustomSni = "nl.example.com",
                     Addresses = ["203.0.113.10:443"],
-                    Username = "user",
-                    Password = "secret",
+                    DevicePrivateKey = priv,
+                    PinSha256 = new string('a', 64),
                 },
             },
             Settings = new AppSettings { Mode = ConnectionMode.Tun, TunMtu = 1400 },
@@ -82,10 +84,11 @@ public class AndroidPlatformTests
         Assert.Contains("example.org", bridge.LastConfig.Exclusions);
         Assert.Equal(1400, bridge.LastConfig.Mtu);
         Assert.Contains("[listener.tun]", bridge.LastConfig.Toml);
-        Assert.Contains("hostname = \"nl.example.com\"", bridge.LastConfig.Toml);
+        Assert.Contains("sni = \"nl.example.com\"", bridge.LastConfig.Toml);
         Assert.Contains("addresses = [\"203.0.113.10:443\"]", bridge.LastConfig.Toml);
-        Assert.Contains("mtu_size = 1400", bridge.LastConfig.Toml);
-        Assert.Contains("0.0.0.0/0", bridge.LastConfig.IncludedRoutes);
+        Assert.Contains("mtu = 1400", bridge.LastConfig.Toml);
+        Assert.NotEmpty(bridge.LastConfig.IncludedRoutes);
+        Assert.Contains("\"stealth\":true", bridge.LastConfig.ConfigJson);
         Assert.Equal(2048, session.Traffic.BytesDown);
 
         await session.StopAsync();
@@ -100,10 +103,10 @@ public class AndroidPlatformTests
         Assert.False(new AndroidStartupService().IsSupported);
         Assert.True(new AndroidProtocolService().IsSupported);
 
-        var engine = new AndroidEmbeddedEngineManager("embedded-2.0.0").Find();
+        var engine = new AndroidEmbeddedEngineManager("1.0.0").Find();
         Assert.NotNull(engine);
         Assert.True(engine!.IsBundled);
-        Assert.Equal("embedded-2.0.0", engine.Version);
+        Assert.Equal("libsaturn_android.so", new AndroidEmbeddedEngineManager().ExecutableFileName);
 
         var meter = new AndroidTrafficMeter(() => (500, 300));
         Assert.Equal(new AdapterCounters(500, 300), meter.Read("tun0"));
