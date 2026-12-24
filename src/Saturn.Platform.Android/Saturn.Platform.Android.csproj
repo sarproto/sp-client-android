@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Saturn.Platform.Android</RootNamespace>
+    <AssemblyName>Saturn.Platform.Android</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\shared\src\Saturn.Core\Saturn.Core.csproj" />
+    <ProjectReference Include="..\..\shared\src\Saturn.AppLogic\Saturn.AppLogic.csproj" />
+    <ProjectReference Include="..\..\shared\src\Saturn.Presentation\Saturn.Presentation.csproj" />
+  </ItemGroup>
+</Project>

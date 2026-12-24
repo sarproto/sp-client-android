@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <ApplicationId>org.saturn.ui.android</ApplicationId>
+    <ApplicationVersion>5</ApplicationVersion>
+    <ApplicationDisplayVersion>2.0.0</ApplicationDisplayVersion>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <RootNamespace>Saturn.Android.App</RootNamespace>
+    <AssemblyName>StAndroid</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\shared\src\Saturn.Core\Saturn.Core.csproj" />
+    <ProjectReference Include="..\..\shared\src\Saturn.AppLogic\Saturn.AppLogic.csproj" />
+    <ProjectReference Include="..\..\shared\src\Saturn.Presentation\Saturn.Presentation.csproj" />
+    <ProjectReference Include="..\Saturn.Platform.Android\Saturn.Platform.Android.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProguardConfiguration Include="proguard-rules.pro" />
+    <AndroidJavaSource Include="Java\**\*.java" />
+    <AndroidNativeLibrary Include="libs\trusttunnel\arm64-v8a\libtrusttunnel_android.so" Abi="arm64-v8a" />
+    <AndroidNativeLibrary Include="libs\trusttunnel\armeabi-v7a\libtrusttunnel_android.so" Abi="armeabi-v7a" />
+    <AndroidNativeLibrary Include="libs\trusttunnel\x86\libtrusttunnel_android.so" Abi="x86" />
+    <AndroidNativeLibrary Include="libs\trusttunnel\x86_64\libtrusttunnel_android.so" Abi="x86_64" />
+  </ItemGroup>
+</Project>

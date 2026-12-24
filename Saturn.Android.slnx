@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/shared/">
+    <Project Path="shared/src/Saturn.Core/Saturn.Core.csproj" />
+    <Project Path="shared/src/Saturn.Engine/Saturn.Engine.csproj" />
+    <Project Path="shared/src/Saturn.Routing/Saturn.Routing.csproj" />
+    <Project Path="shared/src/Saturn.Desktop/Saturn.Desktop.csproj" />
+    <Project Path="shared/src/Saturn.AppLogic/Saturn.AppLogic.csproj" />
+    <Project Path="shared/src/Saturn.Presentation/Saturn.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Saturn.Platform.Android/Saturn.Platform.Android.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Saturn.Android.Tests/Saturn.Android.Tests.csproj" />
+  </Folder>
+</Solution>
