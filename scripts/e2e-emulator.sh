@@ -91,7 +91,8 @@ else:
     sys.exit("endpoint did not start")
 EOF
 sleep 0.5
-LINK="$("$ENDPOINT" vpn.toml hosts.toml -c e2e-user -a 10.0.2.2:17443 --format deeplink --logfile /dev/null | head -n 1)"
+EXPORT_OUT="$("$ENDPOINT" vpn.toml hosts.toml -c e2e-user -a 10.0.2.2:17443 --format deeplink --logfile /dev/null)"
+LINK="$(printf '%s\n' "$EXPORT_OUT" | head -n 1)"
 test "${LINK:0:5}" = "tt://"
 echo "Endpoint ready; exported connection link (${#LINK} chars)"
 
