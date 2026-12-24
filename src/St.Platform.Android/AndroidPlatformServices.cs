@@ -1,13 +1,13 @@
-using Sp.Core.Platform;
+using St.Core.Platform;
 
-namespace Sp.Platform.Android;
+namespace St.Platform.Android;
 
 public static class AndroidAppPaths
 {
     public static AppPaths Create(string filesDir, string? nativeLibDir = null)
     {
         var root = string.IsNullOrWhiteSpace(filesDir)
-            ? Path.Combine(Path.GetTempPath(), "SpAndroid")
+            ? Path.Combine(Path.GetTempPath(), "StAndroid")
             : filesDir;
         return new AppPaths(root, nativeLibDir ?? Path.Combine(root, "native"));
     }
@@ -52,7 +52,7 @@ public sealed class AndroidEmbeddedEngineManager : IEngineManager
     public Task<EngineDownloadResult> DownloadLatestAsync(
         IProgress<(double Percent, string Status)>? progress = null,
         CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("The Sp engine is embedded inside the Android app.");
+        throw new NotSupportedException("The St engine is embedded inside the Android app.");
 }
 
 public sealed class AndroidTrafficMeter : ITrafficMeter

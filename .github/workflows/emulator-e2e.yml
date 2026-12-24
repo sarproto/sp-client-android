@@ -58,7 +58,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts/e2e-apk
-          dotnet publish src/Sp.Android.App/Sp.Android.App.csproj \
+          dotnet publish src/St.Android.App/St.Android.App.csproj \
             -f net10.0-android -c Debug \
             -p:RuntimeIdentifier=android-x64 \
             -p:AndroidPackageFormat=apk \
@@ -83,9 +83,9 @@ jobs:
       - name: Run emulator and verify real tunneled traffic
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          SP_E2E_APK: ${{ github.workspace }}/artifacts/e2e-apk/org.sp.ui.android-Signed.apk
-          SP_E2E_ENDPOINT: ${{ runner.temp }}/endpoint/trusttunnel_endpoint
-          SP_E2E_CLIENT: ${{ github.workspace }}/artifacts/e2e-http
+          ST_E2E_APK: ${{ github.workspace }}/artifacts/e2e-apk/org.st.ui.android-Signed.apk
+          ST_E2E_ENDPOINT: ${{ runner.temp }}/endpoint/trusttunnel_endpoint
+          ST_E2E_CLIENT: ${{ github.workspace }}/artifacts/e2e-http
           ADB_TIMEOUT: "20"
         with:
           api-level: 28

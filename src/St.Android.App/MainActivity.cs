@@ -14,24 +14,24 @@ using Android.Widget;
 using Java.Security;
 using Javax.Crypto;
 using Javax.Crypto.Spec;
-using Sp.AppLogic;
-using Sp.Core.Models;
-using Sp.Core.Platform;
-using Sp.Core.State;
-using Sp.Core.Toml;
-using Sp.Core.Utils;
-using Sp.Platform.Android;
-using Sp.Presentation;
-using Sp.Presentation.Services;
-using Sp.Presentation.ViewModels;
+using St.AppLogic;
+using St.Core.Models;
+using St.Core.Platform;
+using St.Core.State;
+using St.Core.Toml;
+using St.Core.Utils;
+using St.Platform.Android;
+using St.Presentation;
+using St.Presentation.Services;
+using St.Presentation.ViewModels;
 
-namespace Sp.Android.App;
+namespace St.Android.App;
 
 /// <summary>
 /// Minimal, icon-first native Android UI with a 60fps custom Canvas KineticOrbView,
 /// persistent floating bottom dock, Android Keystore encryption, and TalkBack support.
 /// </summary>
-[global::Android.Runtime.Register("org.sp.ui.android.MainActivity")]
+[global::Android.Runtime.Register("org.st.ui.android.MainActivity")]
 public sealed class MainActivity : Activity
 {
     private const int VpnPermissionRequestCode = 4001;
@@ -638,7 +638,7 @@ public sealed class MainActivity : Activity
     /// <summary>Persistent AES-256-GCM master key wrapped by Android Keystore.</summary>
     private sealed class AndroidKeystoreBridge(Context context) : IAndroidKeystoreBridge
     {
-        private const string PrefsName = "sp_keystore_vault";
+        private const string PrefsName = "st_keystore_vault";
         private const string PrefWrappedKey = "wrapped_master_key";
         private const string PrefIv = "wrapped_master_iv";
         private readonly object _lock = new();
@@ -909,10 +909,10 @@ public sealed class MainActivity : Activity
 
     private sealed class AndroidServiceBridge : IAndroidVpnBridge, IDisposable
     {
-        private const string ServiceClass = "org.sp.ui.android.SpVpnService";
-        private const string ActionStart = "org.sp.ui.android.action.START";
-        private const string ActionStop = "org.sp.ui.android.action.STOP";
-        private const string StateAction = "org.sp.ui.android.VPN_STATE";
+        private const string ServiceClass = "org.st.ui.android.StVpnService";
+        private const string ActionStart = "org.st.ui.android.action.START";
+        private const string ActionStop = "org.st.ui.android.action.STOP";
+        private const string StateAction = "org.st.ui.android.VPN_STATE";
         private const string ExtraConfigJson = "config_json";
         private const string ExtraState = "state";
         private const string ExtraError = "error";
@@ -1110,7 +1110,7 @@ public sealed class MainActivity : Activity
         public Task SetTextAsync(string text)
         {
             var cm = (ClipboardManager?)context.GetSystemService(ClipboardService);
-            if (cm != null) cm.PrimaryClip = ClipData.NewPlainText("Sp", text);
+            if (cm != null) cm.PrimaryClip = ClipData.NewPlainText("St", text);
             return Task.CompletedTask;
         }
     }
@@ -1141,9 +1141,9 @@ public sealed class MainActivity : Activity
                 try
                 {
                     var pkg = activity.PackageManager?.GetPackageInfo(activity.PackageName!, 0);
-                    return pkg?.VersionName ?? "1.2.0";
+                    return pkg?.VersionName ?? "2.0.0";
                 }
-                catch { return "1.2.0"; }
+                catch { return "2.0.0"; }
             }
         }
         public string PlatformName => "Android";

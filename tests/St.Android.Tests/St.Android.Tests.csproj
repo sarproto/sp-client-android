@@ -12,9 +12,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\shared\src\Sp.Core\Sp.Core.csproj" />
-    <ProjectReference Include="..\..\shared\src\Sp.AppLogic\Sp.AppLogic.csproj" />
-    <ProjectReference Include="..\..\shared\src\Sp.Presentation\Sp.Presentation.csproj" />
-    <ProjectReference Include="..\..\src\Sp.Platform.Android\Sp.Platform.Android.csproj" />
+    <ProjectReference Include="..\..\shared\src\St.Core\St.Core.csproj" />
+    <ProjectReference Include="..\..\shared\src\St.AppLogic\St.AppLogic.csproj" />
+    <ProjectReference Include="..\..\shared\src\St.Presentation\St.Presentation.csproj" />
+    <ProjectReference Include="..\..\src\St.Platform.Android\St.Platform.Android.csproj" />
   </ItemGroup>
 </Project>

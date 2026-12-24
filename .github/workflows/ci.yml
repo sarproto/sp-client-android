@@ -50,9 +50,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          dotnet restore Sp.Android.slnx
-          dotnet build Sp.Android.slnx -c Release --no-restore
-          dotnet test Sp.Android.slnx -c Release --no-build --logger "trx;LogFileName=android-tests.trx" --results-directory artifacts/test-results
+          dotnet restore St.Android.slnx
+          dotnet build St.Android.slnx -c Release --no-restore
+          dotnet test St.Android.slnx -c Release --no-build --logger "trx;LogFileName=android-tests.trx" --results-directory artifacts/test-results
 
       - name: Install .NET Android workload
         shell: bash
@@ -76,20 +76,20 @@ jobs:
           test -n "$ANDROID_SIGNING_STORE_PASSWORD" || { echo "ANDROID_SIGNING_STORE_PASSWORD secret is required"; exit 1; }
           test -n "$ANDROID_SIGNING_KEY_ALIAS" || { echo "ANDROID_SIGNING_KEY_ALIAS secret is required"; exit 1; }
           test -n "$ANDROID_SIGNING_KEY_PASSWORD" || { echo "ANDROID_SIGNING_KEY_PASSWORD secret is required"; exit 1; }
-          printf '%s' "$ANDROID_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/sp-release.keystore"
-          chmod 600 "$RUNNER_TEMP/sp-release.keystore"
+          printf '%s' "$ANDROID_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/st-release.keystore"
+          chmod 600 "$RUNNER_TEMP/st-release.keystore"
 
       - name: Publish Android APKs (arm64 & x64) and AAB (arm64)
         shell: bash
         env:
-          ANDROID_SIGNING_KEYSTORE: ${{ runner.temp }}/sp-release.keystore
+          ANDROID_SIGNING_KEYSTORE: ${{ runner.temp }}/st-release.keystore
           ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
           ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
           ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           mkdir -p artifacts/apk-arm64 artifacts/apk-x64 artifacts/aab-arm64
-          proj="src/Sp.Android.App/Sp.Android.App.csproj"
+          proj="src/St.Android.App/St.Android.App.csproj"
           sign_args=()
           if [ -n "${ANDROID_SIGNING_KEYSTORE:-}" ] && [ -f "$ANDROID_SIGNING_KEYSTORE" ]; then
             sign_args=(
@@ -111,14 +111,14 @@ jobs:
           test -n "$apk_arm64" || { echo "No signed arm64 APK found"; find artifacts/apk-arm64 -type f; exit 1; }
           test -n "$apk_x64" || { echo "No signed x64 APK found"; find artifacts/apk-x64 -type f; exit 1; }
           test -n "$aab_arm64" || { echo "No signed arm64 AAB found"; find artifacts/aab-arm64 -type f; exit 1; }
-          cp "$apk_arm64" artifacts/sp-client-android-arm64.apk
-          cp "$apk_x64" artifacts/sp-client-android-x64.apk
-          cp "$aab_arm64" artifacts/sp-client-android-arm64.aab
+          cp "$apk_arm64" artifacts/st-client-android-arm64.apk
+          cp "$apk_x64" artifacts/st-client-android-x64.apk
+          cp "$aab_arm64" artifacts/st-client-android-arm64.aab
 
           if [ ${#sign_args[@]} -gt 0 ]; then
             apksigner="$(ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
             if [ -n "$apksigner" ]; then
-              for f in artifacts/sp-client-android-*.apk; do
+              for f in artifacts/st-client-android-*.apk; do
                 echo "Verifying signature: $f"
                 "$apksigner" verify --verbose "$f" >/dev/null
               done
@@ -127,16 +127,16 @@ jobs:
             fi
           fi
 
-          (cd artifacts && sha256sum sp-client-android-arm64.apk sp-client-android-x64.apk sp-client-android-arm64.aab > SHA256SUMS.txt)
+          (cd artifacts && sha256sum st-client-android-arm64.apk st-client-android-x64.apk st-client-android-arm64.aab > SHA256SUMS.txt)
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: sp-client-android-builds
+          name: st-client-android-builds
           path: |
-            artifacts/sp-client-android-arm64.apk
-            artifacts/sp-client-android-x64.apk
-            artifacts/sp-client-android-arm64.aab
+            artifacts/st-client-android-arm64.apk
+            artifacts/st-client-android-x64.apk
+            artifacts/st-client-android-arm64.aab
             artifacts/SHA256SUMS.txt
           if-no-files-found: error
 
@@ -159,7 +159,7 @@ jobs:
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
-          name: sp-client-android-builds
+          name: st-client-android-builds
           path: artifacts
 
       - name: Publish build pre-release (main)
@@ -174,16 +174,16 @@ jobs:
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" \
-              artifacts/sp-client-android-arm64.apk \
-              artifacts/sp-client-android-x64.apk \
-              artifacts/sp-client-android-arm64.aab \
+              artifacts/st-client-android-arm64.apk \
+              artifacts/st-client-android-x64.apk \
+              artifacts/st-client-android-arm64.aab \
               artifacts/SHA256SUMS.txt \
               --clobber
           else
             gh release create "$TAG" \
-              artifacts/sp-client-android-arm64.apk \
-              artifacts/sp-client-android-x64.apk \
-              artifacts/sp-client-android-arm64.aab \
+              artifacts/st-client-android-arm64.apk \
+              artifacts/st-client-android-x64.apk \
+              artifacts/st-client-android-arm64.aab \
               artifacts/SHA256SUMS.txt \
               --target "$SHA" \
               --title "Android build ${{ github.run_number }}" \
@@ -202,20 +202,20 @@ jobs:
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" \
-              artifacts/sp-client-android-arm64.apk \
-              artifacts/sp-client-android-x64.apk \
-              artifacts/sp-client-android-arm64.aab \
+              artifacts/st-client-android-arm64.apk \
+              artifacts/st-client-android-x64.apk \
+              artifacts/st-client-android-arm64.aab \
               artifacts/SHA256SUMS.txt \
               --clobber
-            gh release edit "$TAG" --title "SarProto for Android $TAG" --latest
+            gh release edit "$TAG" --title "SarTun for Android $TAG" --latest
           else
             gh release create "$TAG" \
-              artifacts/sp-client-android-arm64.apk \
-              artifacts/sp-client-android-x64.apk \
-              artifacts/sp-client-android-arm64.aab \
+              artifacts/st-client-android-arm64.apk \
+              artifacts/st-client-android-x64.apk \
+              artifacts/st-client-android-arm64.aab \
               artifacts/SHA256SUMS.txt \
               --target "$SHA" \
-              --title "SarProto for Android $TAG" \
+              --title "SarTun for Android $TAG" \
               --latest \
               --generate-notes
           fi

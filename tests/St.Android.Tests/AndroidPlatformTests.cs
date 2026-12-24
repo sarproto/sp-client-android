@@ -1,9 +1,9 @@
-using Sp.Core.Models;
-using Sp.Core.Platform;
-using Sp.Platform.Android;
+using St.Core.Models;
+using St.Core.Platform;
+using St.Platform.Android;
 using Xunit;
 
-namespace Sp.Android.Tests;
+namespace St.Android.Tests;
 
 public class AndroidPlatformTests
 {

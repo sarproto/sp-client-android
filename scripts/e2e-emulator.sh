@@ -2,9 +2,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APK="${SP_E2E_APK:?SP_E2E_APK is required}"
-ENDPOINT="${SP_E2E_ENDPOINT:?SP_E2E_ENDPOINT is required}"
-CLIENT="${SP_E2E_CLIENT:?SP_E2E_CLIENT is required}"
+APK="${ST_E2E_APK:?ST_E2E_APK is required}"
+ENDPOINT="${ST_E2E_ENDPOINT:?ST_E2E_ENDPOINT is required}"
+CLIENT="${ST_E2E_CLIENT:?ST_E2E_CLIENT is required}"
 for path in "$APK" "$ENDPOINT" "$CLIENT"; do
     test -f "$path" || { echo "missing file: $path" >&2; exit 1; }
 done
@@ -64,7 +64,7 @@ cat > target.py <<'EOF'
 from http.server import BaseHTTPRequestHandler, HTTPServer
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        body = b"sp-e2e-target-ok"
+        body = b"st-e2e-target-ok"
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -137,14 +137,14 @@ echo "installing APK"
 timeout 180s $ADB install -r "$APK" >/dev/null
 echo "APK installed"
 echo "granting notifications permission"
-timeout 20s $ADB shell pm grant org.sp.ui.android android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+timeout 20s $ADB shell pm grant org.st.ui.android android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 # Pre-grant VPN consent when the image allows it; the script also clicks the dialog if it appears.
 echo "allowing VPN app-op"
-timeout 20s $ADB shell appops set org.sp.ui.android ACTIVATE_VPN allow >/dev/null 2>&1 || true
+timeout 20s $ADB shell appops set org.st.ui.android ACTIVATE_VPN allow >/dev/null 2>&1 || true
 echo "stopping old app instance"
-timeout 20s $ADB shell am force-stop org.sp.ui.android >/dev/null 2>&1 || true
+timeout 20s $ADB shell am force-stop org.st.ui.android >/dev/null 2>&1 || true
 echo "launching deep link"
-timeout 60s $ADB shell "am start -a android.intent.action.VIEW -d '$LINK' org.sp.ui.android" || echo "am start returned $?"
+timeout 60s $ADB shell "am start -a android.intent.action.VIEW -d '$LINK' org.st.ui.android" || echo "am start returned $?"
 echo "deep link launch finished"
 sleep 3
 
@@ -198,7 +198,7 @@ if [ "$connected" -ne 1 ]; then
     echo "error: Android VPN tunnel did not come up" >&2
     timeout 15s $ADB shell 'ip link show tun0; ip addr show tun0; ip link' 2>&1 | head -n 40 || true
     timeout 15s $ADB shell dumpsys window windows 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' || true
-    timeout 20s $ADB logcat -d -v time 2>/dev/null | grep -Ei 'spvpn|trusttunnel|vpn|AndroidRuntime|sp\.ui' | tail -n 120 || true
+    timeout 20s $ADB logcat -d -v time 2>/dev/null | grep -Ei 'spvpn|trusttunnel|vpn|AndroidRuntime|st\.ui' | tail -n 120 || true
     echo "--- endpoint log ---" >&2
     cat endpoint.log >&2 || true
     exit 1
@@ -208,20 +208,20 @@ sleep 2
 adb_cmd shell ip addr show tun0 || true
 
 echo "== Testing real traffic through VPN =="
-adb_cmd push "$CLIENT" /data/local/tmp/sp-e2e-http >/dev/null
-adb_cmd shell chmod 755 /data/local/tmp/sp-e2e-http
-BODY="$(timeout 30s $ADB shell /data/local/tmp/sp-e2e-http http://203.0.113.10:18080/ 2>&1 | tr -d '\r' || true)"
+adb_cmd push "$CLIENT" /data/local/tmp/st-e2e-http >/dev/null
+adb_cmd shell chmod 755 /data/local/tmp/st-e2e-http
+BODY="$(timeout 30s $ADB shell /data/local/tmp/st-e2e-http http://203.0.113.10:18080/ 2>&1 | tr -d '\r' || true)"
 echo "Traffic response (static probe): $BODY"
-if ! printf '%s' "$BODY" | grep -q 'sp-e2e-target-ok'; then
+if ! printf '%s' "$BODY" | grep -q 'st-e2e-target-ok'; then
     FALLBACK="$(timeout 30s $ADB shell 'toybox wget -O - http://203.0.113.10:18080/ 2>&1 || curl -fsS http://203.0.113.10:18080/ 2>&1' | tr -d '\r' || true)"
     echo "Traffic response (system fallback): $FALLBACK"
-    if printf '%s' "$FALLBACK" | grep -q 'sp-e2e-target-ok'; then
+    if printf '%s' "$FALLBACK" | grep -q 'st-e2e-target-ok'; then
         BODY="$FALLBACK"
     fi
 fi
-if ! printf '%s' "$BODY" | grep -q 'sp-e2e-target-ok'; then
+if ! printf '%s' "$BODY" | grep -q 'st-e2e-target-ok'; then
     echo "error: traffic did not pass through the Android VPN tunnel" >&2
-    timeout 20s $ADB logcat -d -v time 2>/dev/null | grep -Ei 'spvpn|trusttunnel|vpn|AndroidRuntime|sp\.ui' | tail -n 120 || true
+    timeout 20s $ADB logcat -d -v time 2>/dev/null | grep -Ei 'spvpn|trusttunnel|vpn|AndroidRuntime|st\.ui' | tail -n 120 || true
     echo "--- endpoint log ---" >&2
     cat endpoint.log >&2 || true
     exit 1

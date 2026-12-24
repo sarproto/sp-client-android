@@ -1,4 +1,4 @@
-package org.sp.ui.android;
+package org.st.ui.android;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -37,17 +37,17 @@ import javax.net.ssl.X509TrustManager;
  * Creates the TUN interface, hands its file descriptor to libtrusttunnel_android.so,
  * protects engine sockets and reports native connection states to the .NET UI.
  */
-public final class SpVpnService extends VpnService {
-    public static final String ACTION_START = "org.sp.ui.android.action.START";
-    public static final String ACTION_STOP = "org.sp.ui.android.action.STOP";
+public final class StVpnService extends VpnService {
+    public static final String ACTION_START = "org.st.ui.android.action.START";
+    public static final String ACTION_STOP = "org.st.ui.android.action.STOP";
     public static final String EXTRA_CONFIG_JSON = "config_json";
-    public static final String STATE_ACTION = "org.sp.ui.android.VPN_STATE";
+    public static final String STATE_ACTION = "org.st.ui.android.VPN_STATE";
     public static final String EXTRA_STATE = "state";
     public static final String EXTRA_ERROR = "error";
 
-    private static final String PREFS = "sp_vpn";
+    private static final String PREFS = "st_vpn";
     private static final String PREF_CONFIG = "config_json";
-    private static final String CHANNEL_ID = "sp_vpn";
+    private static final String CHANNEL_ID = "st_vpn";
     private static final int NOTIFICATION_ID = 1001;
 
     private static final int STATE_DISCONNECTED = 0;
@@ -194,7 +194,7 @@ public final class SpVpnService extends VpnService {
             String[] excludedRoutes,
             String[] dnsUpstreams) throws Exception {
         Builder builder = new Builder()
-                .setSession("Sp")
+                .setSession("St")
                 .setMtu(mtu)
                 .addAddress("172.20.2.13", 32);
 
@@ -374,7 +374,7 @@ public final class SpVpnService extends VpnService {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
-        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "SarProto Protection", NotificationManager.IMPORTANCE_LOW);
+        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "SarTun Protection", NotificationManager.IMPORTANCE_LOW);
         channel.setDescription("Shows whether the VPN tunnel is running");
         manager.createNotificationChannel(channel);
     }
@@ -386,7 +386,7 @@ public final class SpVpnService extends VpnService {
             openPending = PendingIntent.getActivity(this, 0, openIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         }
-        Intent stopIntent = new Intent(this, SpVpnService.class).setAction(ACTION_STOP);
+        Intent stopIntent = new Intent(this, StVpnService.class).setAction(ACTION_STOP);
         PendingIntent stopPending = PendingIntent.getService(this, 1, stopIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
@@ -401,7 +401,7 @@ public final class SpVpnService extends VpnService {
             smallIcon = android.R.drawable.ic_lock_lock;
         }
         builder
-                .setContentTitle("SarProto")
+                .setContentTitle("SarTun")
                 .setContentText(text)
                 .setSmallIcon(smallIcon)
                 .setOngoing(true)

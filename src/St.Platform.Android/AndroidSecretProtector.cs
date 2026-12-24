@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using Sp.Core.Platform;
+using St.Core.Platform;
 
-namespace Sp.Platform.Android;
+namespace St.Platform.Android;
 
 /// <summary>Android Keystore persistence seam (implemented with Android.Security.Keystore on device).</summary>
 public interface IAndroidKeystoreBridge
@@ -17,7 +17,7 @@ public interface IAndroidKeystoreBridge
 public sealed class AndroidSecretProtector : ISecretProtector
 {
     public const string Prefix = "and1:";
-    public const string DefaultKeyAlias = "org.sp.ui.master_key";
+    public const string DefaultKeyAlias = "org.st.ui.master_key";
 
     private readonly IAndroidKeystoreBridge _keystore;
     private readonly Base64SecretProtector _legacy = new();

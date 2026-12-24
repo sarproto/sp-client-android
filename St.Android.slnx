@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/shared/">
+    <Project Path="shared/src/St.Core/St.Core.csproj" />
+    <Project Path="shared/src/St.Engine/St.Engine.csproj" />
+    <Project Path="shared/src/St.Routing/St.Routing.csproj" />
+    <Project Path="shared/src/St.Desktop/St.Desktop.csproj" />
+    <Project Path="shared/src/St.AppLogic/St.AppLogic.csproj" />
+    <Project Path="shared/src/St.Presentation/St.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/St.Platform.Android/St.Platform.Android.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/St.Android.Tests/St.Android.Tests.csproj" />
+  </Folder>
+</Solution>

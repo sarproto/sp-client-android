@@ -1,10 +1,10 @@
 using System.Text.Json;
-using Sp.Core.Models;
-using Sp.Core.Platform;
-using Sp.Core.Routing;
-using Sp.Core.Toml;
+using St.Core.Models;
+using St.Core.Platform;
+using St.Core.Routing;
+using St.Core.Toml;
 
-namespace Sp.Platform.Android;
+namespace St.Platform.Android;
 
 /// <summary>Serialized tunnel configuration passed to Android's foreground <c>VpnService</c>.</summary>
 public sealed class AndroidTunnelConfig

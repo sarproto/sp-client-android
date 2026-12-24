@@ -3,19 +3,19 @@
     <TargetFramework>net10.0-android</TargetFramework>
     <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
     <OutputType>Exe</OutputType>
-    <ApplicationId>org.sp.ui.android</ApplicationId>
-    <ApplicationVersion>4</ApplicationVersion>
-    <ApplicationDisplayVersion>1.2.0</ApplicationDisplayVersion>
+    <ApplicationId>org.st.ui.android</ApplicationId>
+    <ApplicationVersion>5</ApplicationVersion>
+    <ApplicationDisplayVersion>2.0.0</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
-    <RootNamespace>Sp.Android.App</RootNamespace>
-    <AssemblyName>SpAndroid</AssemblyName>
+    <RootNamespace>St.Android.App</RootNamespace>
+    <AssemblyName>StAndroid</AssemblyName>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\shared\src\Sp.Core\Sp.Core.csproj" />
-    <ProjectReference Include="..\..\shared\src\Sp.AppLogic\Sp.AppLogic.csproj" />
-    <ProjectReference Include="..\..\shared\src\Sp.Presentation\Sp.Presentation.csproj" />
-    <ProjectReference Include="..\Sp.Platform.Android\Sp.Platform.Android.csproj" />
+    <ProjectReference Include="..\..\shared\src\St.Core\St.Core.csproj" />
+    <ProjectReference Include="..\..\shared\src\St.AppLogic\St.AppLogic.csproj" />
+    <ProjectReference Include="..\..\shared\src\St.Presentation\St.Presentation.csproj" />
+    <ProjectReference Include="..\St.Platform.Android\St.Platform.Android.csproj" />
   </ItemGroup>
 
   <ItemGroup>
